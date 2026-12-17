@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "title": "門前の旅人",
+  "canvas": {
+    "width": 1600,
+    "height": 2260,
+    "dpi": 300,
+    "font": "auto",
+    "paper": "#ffffff"
+  },
+  "style": {
+    "positive": "Original monochrome historical seinen manga. Hand-drawn pen linework, expressive irregular ink hatching, restrained realism, grounded anatomy, varied faces and natural asymmetry.",
+    "negative": "No lettering, speech balloons, comic panel frames, logos, signatures, plastic skin, repetitive faces, excessive beauty filters or photorealism.",
+    "references": []
+  },
+  "characters": {
+    "traveler": {
+      "description": "Young adult traveler, weathered face, short unkempt dark hair, simple worn cloth robe, distinctive split eyebrow. Consistent proportions and costume.",
+      "references": []
+    },
+    "guard": {
+      "description": "Older alert gate guard, broad face, narrow eyes and practical era-appropriate clothing. Distinct from traveler.",
+      "references": []
+    }
+  },
+  "pages": [
+    "pages/p001.json"
+  ]
+}

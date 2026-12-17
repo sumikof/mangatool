@@ -1,0 +1,77 @@
+{
+  "ok": true,
+  "draft": true,
+  "font": "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+  "font_sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
+  "pages": [
+    {
+      "page_id": "p001",
+      "path": "output/p001.png",
+      "sha256": "26a5bed125ba0f9cd6ac8c955714036a71c63b7891b07feb4a16699b03639bce",
+      "panels": [
+        {
+          "panel_id": "a",
+          "artwork_status": "missing",
+          "overlays": [
+            {
+              "id": "n1",
+              "font_size_px": 38
+            }
+          ]
+        },
+        {
+          "panel_id": "b",
+          "artwork_status": "missing",
+          "overlays": [
+            {
+              "id": "s1",
+              "font_size_px": 38
+            }
+          ]
+        },
+        {
+          "panel_id": "c",
+          "artwork_status": "missing",
+          "overlays": [
+            {
+              "id": "s2",
+              "font_size_px": 38
+            }
+          ]
+        },
+        {
+          "panel_id": "d",
+          "artwork_status": "missing",
+          "overlays": []
+        }
+      ]
+    }
+  ],
+  "pdf": "output/book.pdf",
+  "issues": [
+    {
+      "severity": "warning",
+      "code": "ASSET_MISSING",
+      "location": "p001/a",
+      "message": "Artwork missing"
+    },
+    {
+      "severity": "warning",
+      "code": "ASSET_MISSING",
+      "location": "p001/b",
+      "message": "Artwork missing"
+    },
+    {
+      "severity": "warning",
+      "code": "ASSET_MISSING",
+      "location": "p001/c",
+      "message": "Artwork missing"
+    },
+    {
+      "severity": "warning",
+      "code": "ASSET_MISSING",
+      "location": "p001/d",
+      "message": "Artwork missing"
+    }
+  ]
+}

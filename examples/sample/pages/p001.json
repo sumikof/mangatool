@@ -1,0 +1,159 @@
+{
+  "id": "p001",
+  "note": "Example of right-to-left Japanese page reading flow.",
+  "panels": [
+    {
+      "id": "a",
+      "order": 1,
+      "rect": [
+        0.055,
+        0.04,
+        0.89,
+        0.32
+      ],
+      "art": {
+        "scene": "A lone traveler approaches a distant settlement and gate.",
+        "shot": "Wide establishing shot",
+        "composition": "Traveler small near lower right. Sky and negative space at upper left reserved for narration.",
+        "characters": [
+          "traveler"
+        ],
+        "continuity": "Early morning, cloudy. Same robe throughout page.",
+        "reserved_regions": [
+          {
+            "rect": [
+              0.055,
+              0.07,
+              0.24,
+              0.42
+            ],
+            "purpose": "Narration area: low-detail sky"
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "id": "n1",
+          "kind": "caption",
+          "rect": [
+            0.055,
+            0.07,
+            0.24,
+            0.42
+          ],
+          "text": "夜明け前、\n街はまだ眠っていた。",
+          "direction": "vertical"
+        }
+      ]
+    },
+    {
+      "id": "b",
+      "order": 2,
+      "rect": [
+        0.53,
+        0.38,
+        0.415,
+        0.29
+      ],
+      "art": {
+        "scene": "The guard turns toward the traveler.",
+        "shot": "Medium close-up",
+        "composition": "Guard's face on left-center. Leave clean space at top right for a balloon.",
+        "characters": [
+          "guard"
+        ],
+        "reserved_regions": [
+          {
+            "rect": [
+              0.52,
+              0.05,
+              0.43,
+              0.5
+            ],
+            "purpose": "Speech balloon: unobtrusive background"
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "id": "s1",
+          "kind": "speech",
+          "rect": [
+            0.52,
+            0.05,
+            0.43,
+            0.5
+          ],
+          "text": "止まれ。\n何者だ？",
+          "tail": [
+            0.42,
+            0.65
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c",
+      "order": 3,
+      "rect": [
+        0.055,
+        0.38,
+        0.45,
+        0.29
+      ],
+      "art": {
+        "scene": "The traveler raises his head, meeting the guard's gaze.",
+        "shot": "Medium close-up",
+        "composition": "Face center-right. Negative space on left, unobtrusive background.",
+        "characters": [
+          "traveler"
+        ],
+        "reserved_regions": [
+          {
+            "rect": [
+              0.05,
+              0.06,
+              0.43,
+              0.49
+            ],
+            "purpose": "Speech balloon: unobtrusive background"
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "id": "s2",
+          "kind": "speech",
+          "rect": [
+            0.05,
+            0.06,
+            0.43,
+            0.49
+          ],
+          "text": "旅の者です。",
+          "tail": [
+            0.58,
+            0.62
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d",
+      "order": 4,
+      "rect": [
+        0.055,
+        0.69,
+        0.89,
+        0.27
+      ],
+      "art": {
+        "scene": "A heavy wooden gate stands closed before them.",
+        "shot": "Low-angle gate view",
+        "composition": "Gate centered; quiet tension. No dialogue.",
+        "characters": []
+      },
+      "overlays": []
+    }
+  ]
+}

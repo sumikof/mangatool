@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mangaforge-agent"
+version = "0.1.0"
+description = "Agent-first deterministic manga page assembly"
+requires-python = ">=3.10"
+dependencies = ["Pillow>=10", "jsonschema>=4.20"]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.9,<2"]
+
+[project.scripts]
+manga = "mangaforge.cli:main"
+
+[tool.setuptools.package-data]
+mangaforge = ["*.json"]
