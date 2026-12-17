@@ -1,6 +1,7 @@
 from pathlib import Path
 from .core import Project, json_read, SCHEMA_DIR, MangaError, safe_path
 from .render import render
+from . import operations
 from .layout import make_layout
 
 def serve(root: Path):
@@ -29,6 +30,17 @@ def serve(root: Path):
         """Read a page and its revision token before editing."""
         return Project(root).snapshot(page_id)
     @mcp.tool()
+    def production_status(page_id: str | None = None, query: str = "", state: str | None = None, character: str | None = None) -> dict:
+        """Find panel/overlay IDs and page revisions by substring of ID, scene, character ID, shot or dialogue. Filter by ready, missing, stale, modified, untracked or blocked. Use character for exact cast ID. Counts cover matches only."""
+        return operations.production_status(Project(root), page_id, query, state, character)
+    @mcp.tool()
+    def patch_page(page_id: str, edits: list[dict], expected_revision: str, dry_run: bool = False) -> dict:
+        """Update one page with its current revision. Example edits [{"panel_id":"b","overlay_id":"s1","set":{"text":"待て。"}},{"panel_id":"a","set":{"art":{"shot":"Wide"}}}]. Art fields merge. Arrays replace. Dry run returns proposed revision and art_changed IDs without writing. Apply with original revision."""
+        try:
+            return operations.patch_page(Project(root), page_id, edits, expected_revision, dry_run)
+        except MangaError as exc:
+            return {"ok": False, "error": {"message": str(exc), "issues": exc.issues or []}}
+    @mcp.tool()
     def put_page(page: dict, expected_revision: str | None=None) -> dict:
         """Create a new page or update an existing page with its revision token. Reject invalid layouts."""
         return Project(root).put_page(page,expected_revision)
@@ -45,9 +57,9 @@ def serve(root: Path):
         """List pending panel artwork requests, generator-neutral prompts, reference files, aspect ratios and job hashes."""
         return Project(root).jobs(page_id,all_jobs)
     @mcp.tool()
-    def attach_artwork(page_id: str, panel_id: str, image_path: str, expected_hash: str) -> dict:
-        """Import artwork from a project-relative image path (e.g. incoming/a.png), checking the job hash."""
-        return Project(root).attach(page_id,panel_id,safe_path(root,image_path),expected_hash)
+    def attach_artwork(page_id: str, panel_id: str, image_path: str, expected_hash: str, replace_sha256: str | None=None) -> dict:
+        """Import artwork from a project-relative image path (e.g. incoming/a.png), checking the job hash. To replace, review and pass current asset_sha256 as replace_sha256."""
+        return Project(root).attach(page_id,panel_id,safe_path(root,image_path),expected_hash,replace_sha256)
     @mcp.tool()
     def render_pages(page_id: str | None=None, draft: bool=False, layers: bool=False, pdf: bool=False) -> dict:
         """Compose pages with artwork and mechanical Japanese text, balloons and panel borders. Draft permits missing or stale art."""
@@ -57,7 +69,7 @@ def serve(root: Path):
         """Render and return a page image directly for a vision-capable agent to review."""
         from io import BytesIO
         from PIL import Image
-        result=render(Project(root),page_id,draft)
+        result=render(Project(root),page_id,draft,preview=True)
         path=safe_path(root,result["pages"][0]["path"])
         with Image.open(path) as im:
             im.thumbnail((1100,1550),Image.Resampling.LANCZOS)

@@ -35,6 +35,9 @@
         "polygon":{"type":"array","minItems":3,"items":{"$ref":"#/$defs/point"}},
         "border":{"type":"boolean"},
         "art":{"type":"object","additionalProperties":false,"required":["scene","shot","composition","characters"],"properties":{
+          "views":{"type":"object","propertyNames":{"$ref":"#/$defs/id"},"additionalProperties":{"$ref":"#/$defs/id"}},
+          "scene_id":{"$ref":"#/$defs/id"},
+          "props":{"type":"array","uniqueItems":true,"items":{"$ref":"#/$defs/id"}},
           "scene":{"type":"string","minLength":1},
           "shot":{"type":"string","minLength":1},
           "composition":{"type":"string","minLength":1},

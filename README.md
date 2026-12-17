@@ -261,3 +261,23 @@ python -m unittest discover -s tests -v
 ```
 
 テストは下書き・完成出力、画像差し替え、再描画一致、参照画像の変更検出、文字と絵の独立、文字あふれ、コマ重複、リビジョン、レイアウト、日本語フォント環境、MCPのstdioプロトコルとプレビュー画像取得を検証する。MCP未インストール時にはそのテストだけスキップする。
+
+## 継続制作と検証例
+
+[操作ガイド](OPERATIONS.md) ／ [開発計画と試験記録](DEVELOPMENT.md) ／ [『一粒』確認用PDF](examples/hitotsubu/book.pdf) ／ [目視レビュー](examples/hitotsubu/review.json)
+
+リポジトリ直下で日本語フォントとRAQMが使える環境から実行する。原作とネームは examples/history.py にある。
+
+```sh
+work=$(mktemp -d)
+python -m examples.history "$work" --draft-only
+# output/*.draft.png でレイアウトを確認後、外部作画を配置
+cp examples/hitotsubu/incoming/*.png "$work/incoming/"
+python -m examples.history "$work"
+```
+
+初回に --font フォントファイル も指定できる。中断時は新規ディレクトリで再実行する。output/workflow.json に画像差分と検証結果、output/ にPDFと art、frames、balloons、text の各PNG、互換用 overlays を出力する。
+
+project.json の任意項目 continuity.version=1 で章、話、場面と人物状態を定義し、コマの art.scene_id で参照する。人物の views に {"front":["references/front.png"]}、art.views に {"traveler":"front"} を指定すると共通資料に正面画を加える。未選択画角や画面外の人物状態は生成条件に含めない。
+
+既存画像の差し替えは `manga jobs --all` で確認後、attach に `--expect JOB_HASH --replace-sha256 ASSET_SHA256` を指定する。MCP は expected_hash と replace_sha256。旧PNGは history/ページ/コマ/SHA256.png に保存。設定やメタデータの履歴は別途保全する。異常終了後の .mangaforge.lock は書き込み中のプロセスがないことを確認してから空ディレクトリを取り除く。

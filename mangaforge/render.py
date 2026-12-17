@@ -1,6 +1,6 @@
 from __future__ import annotations
 import math
-import os
+import unicodedata
 from pathlib import Path
 import subprocess
 from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter, ImageChops, features
@@ -34,34 +34,42 @@ def _font(path, size, vertical):
         raise MangaError("Vertical Japanese composition requires a Pillow build with libraqm support")
     return ImageFont.truetype(str(path),size=size)
 
-# Leading punctuation is moved back onto the preceding line where space allows.
-# This is a basic line breaking policy, not a complete JIS X 4051 implementation.
-NO_START=set("、。，．！？）」』】〕］｝〉》ぁぃぅぇぉっゃゅょァィゥェォッャュョー…")
-NO_END=set("（「『【〔［｛〈《")
+# Keep common Japanese punctuation and combining marks attached at soft wraps.
+# Explicit newlines remain editorial decisions. This is a subset of JIS X 4051.
+NO_START=set("、。，．！？）」』】〕］｝〉》ぁぃぅぇぉっゃゅょァィゥェォッャュョー…‥・々ゝゞヽヾ：；‼⁉?!,.%％)]}")
+NO_END=set("（「『【〔［｛〈《([{")
+
+def _break_units(paragraph):
+    """Yield indivisible runs, even when several prohibitions coincide."""
+    start = 0
+    for i, char in enumerate(paragraph):
+        if (i and paragraph[i - 1] not in NO_END and char not in NO_START
+                and not unicodedata.category(char).startswith("M")):
+            yield paragraph[start:i]
+            start = i
+    if paragraph:
+        yield paragraph[start:]
 
 def _layout(text, font, vertical, w, h):
-    draw=ImageDraw.Draw(Image.new("L",(1,1)))
     direction="ttb" if vertical else "ltr"
     def bounds(s):
-        return draw.textbbox((0,0),s or "　",font=font,direction=direction)
+        if not s:
+            return (0, 0, font.size, font.size)
+        return font.getbbox(s, direction=direction, language="ja")
     def length(s):
         b=bounds(s)
         return b[3]-b[1] if vertical else b[2]-b[0]
     limit=h if vertical else w
     lines=[]
     for para in text.split("\n"):
-        if not para:
-            lines.append("");continue
         current=""
-        for char in para:
-            if current and length(current+char)>limit:
-                if char in NO_START and len(current)>1:
-                    lines.append(current[:-1]);current=current[-1]+char
-                elif current[-1] in NO_END and len(current)>1:
-                    lines.append(current[:-1]);current=current[-1]+char
-                else:
-                    lines.append(current);current=char
-            else: current+=char
+        for unit in _break_units(para):
+            if current and length(current + unit) > limit:
+                lines.append(current)
+                current = ""
+            # Oversized units stay whole. inspect_overlay will reduce the font
+            # or report overflow instead of silently violating kinsoku.
+            current += unit
         lines.append(current)
     boxes=[bounds(line) for line in lines]
     sizes=[(b[2]-b[0],b[3]-b[1]) for b in boxes]
@@ -144,45 +152,49 @@ def _draw_text(layer,o,metrics):
         for line,b,size in zip(lines,boxes,sizes):
             if line:
                 x=pos-size[0]-b[0]; y=(h-size[1])/2-b[1]
-                d.text((x,y),line,font=font,direction=direction,fill="black",stroke_width=stroke,stroke_fill="white")
+                d.text((x,y),line,font=font,direction=direction,language="ja",fill="black",stroke_width=stroke,stroke_fill="white")
             pos-=size[0]+gap
     else:
         pos=(h-th)/2
         for line,b,size in zip(lines,boxes,sizes):
             if line:
-                d.text(((w-size[0])/2-b[0],pos-b[1]),line,font=font,direction=direction,fill="black",stroke_width=stroke,stroke_fill="white")
+                d.text(((w-size[0])/2-b[0],pos-b[1]),line,font=font,direction=direction,language="ja",fill="black",stroke_width=stroke,stroke_fill="white")
             pos+=size[1]+gap
     if o["kind"]=="sfx" and o.get("rotation",0):
         local=local.rotate(o["rotation"],resample=Image.Resampling.BICUBIC,expand=True)
         local.thumbnail((w,h),Image.Resampling.LANCZOS)
     layer.alpha_composite(local,(x0+(w-local.width)//2,y0+(h-local.height)//2))
 
-def _draw_overlay(layer,o,font_path,page_width,stroke):
-    pw,ph=layer.size
+def _draw_overlay(balloons,letters,o,font_path,page_width,stroke):
+    pw,ph=balloons.size
     metrics=inspect_overlay(o,pw,ph,font_path,page_width)
     if not metrics["fits"]: raise MangaError(f"Text cannot fit: {o['id']}")
     if o["kind"]!="sfx":
         mask=_shape_mask(o,pw,ph)
         black=mask.filter(ImageFilter.MaxFilter(stroke*2+1))
-        layer.paste((0,0,0,255),(0,0,pw,ph),black)
-        layer.paste((255,255,255,255),(0,0,pw,ph),mask)
-    _draw_text(layer,o,metrics)
+        # Later balloons occlude earlier lettering, including under tails.
+        letters.paste((0,0,0,0),(0,0,pw,ph),black)
+        balloons.paste((0,0,0,255),(0,0,pw,ph),black)
+        balloons.paste((255,255,255,255),(0,0,pw,ph),mask)
+    _draw_text(letters,o,metrics)
     return metrics["font_size"]
 
-def render(project,page_id=None,draft=False,layers=False,pdf=False):
+def render(project,page_id=None,draft=False,layers=False,pdf=False,*,preview=False):
     validation=project.validate(page_id,require_assets=not draft)
     if not validation["ok"]: raise MangaError("Validation failed",validation["issues"])
     canvas=project.data["canvas"]
     cw,ch=canvas["width"],canvas["height"]
     font=find_font(project)
-    out=safe_path(project.root,"output")
+    folder = "preview" if preview else "output"
+    out=safe_path(project.root,folder)
     out.mkdir(parents=True,exist_ok=True)
     output=[];pdf_pages=[]
     border=max(2,round(cw*.0035))
     for page in project.selected(page_id):
         art_layer=Image.new("RGBA",(cw,ch))
         frame_layer=Image.new("RGBA",(cw,ch))
-        overlay_layer=Image.new("RGBA",(cw,ch))
+        balloon_layer=Image.new("RGBA",(cw,ch))
+        text_layer=Image.new("RGBA",(cw,ch))
         meta=[]
         for p in sorted(page["panels"],key=lambda p:p["order"]):
             box,mask,poly=panel_mask(p,cw,ch)
@@ -212,28 +224,49 @@ def render(project,page_id=None,draft=False,layers=False,pdf=False):
                 draw.line(poly+[poly[0]],fill="black",width=border*2,joint="curve")
                 local.putalpha(ImageChops.multiply(local.getchannel("A"),mask))
                 frame_layer.alpha_composite(local,(x0,y0))
-            overlays=Image.new("RGBA",(pw,ph))
             overlay_metrics=[]
-            for o in p["overlays"]:
-                size=_draw_overlay(overlays,o,font,cw,max(1,border//2))
-                overlay_metrics.append({"id":o["id"],"font_size_px":size})
-            overlays.putalpha(ImageChops.multiply(overlays.getchannel("A"),mask))
-            overlay_layer.alpha_composite(overlays,(x0,y0))
+            if p["overlays"]:
+                balloons=Image.new("RGBA",(pw,ph))
+                letters=Image.new("RGBA",(pw,ph))
+                for o in p["overlays"]:
+                    size=_draw_overlay(balloons,letters,o,font,cw,max(1,border//2))
+                    overlay_metrics.append({"id":o["id"],"font_size_px":size})
+                for local_layer, page_layer in ((balloons, balloon_layer), (letters, text_layer)):
+                    local_layer.putalpha(ImageChops.multiply(local_layer.getchannel("A"),mask))
+                    page_layer.alpha_composite(local_layer,(x0,y0))
             meta.append({"panel_id":p["id"],"artwork_status":job["status"],"overlays":overlay_metrics})
         composite=Image.new("RGBA",(cw,ch),canvas.get("paper","#ffffff"))
-        for layer in (art_layer,frame_layer,overlay_layer): composite.alpha_composite(layer)
-        filename=f"{page['id']}.png"; target=out/filename
+        page_layers = {"art":art_layer, "frames":frame_layer, "balloons":balloon_layer, "text":text_layer}
+        for layer in page_layers.values():
+            composite.alpha_composite(layer)
+        filename=f"{page['id']}.png"; target=safe_path(project.root,f"{folder}/{filename}")
         rgb=composite.convert("RGB")
         rgb.save(target,dpi=(canvas["dpi"],canvas["dpi"]))
         if pdf: pdf_pages.append(rgb)
+        record={"page_id":page["id"],"path":f"{folder}/{filename}","sha256":file_digest(target),"panels":meta}
         if layers:
-            for suffix,layer in [("art",art_layer),("frames",frame_layer),("overlays",overlay_layer)]:
-                layer.save(out/f"{page['id']}.{suffix}.png")
-        output.append({"page_id":page["id"],"path":f"output/{filename}","sha256":file_digest(target),"panels":meta})
+            record["layers"] = []
+            for suffix,layer in page_layers.items():
+                path = f"{folder}/{page['id']}.{suffix}.png"
+                layer.save(safe_path(project.root,path), dpi=(canvas["dpi"],canvas["dpi"]))
+                record["layers"].append({"kind":suffix,"path":path})
+            # Preserve the original combined overlay export for existing clients.
+            Image.alpha_composite(balloon_layer,text_layer).save(
+                safe_path(project.root,f"{folder}/{page['id']}.overlays.png"),dpi=(canvas["dpi"],canvas["dpi"]))
+        output.append(record)
+        # Release the page buffers before allocating the next print-size page.
+        for layer in page_layers.values():
+            layer.close()
+        composite.close()
     pdf_path=None
     if pdf and pdf_pages:
-        pdf_path="output/"+(page_id or "book")+".pdf"
-        pdf_pages[0].save(safe_path(project.root,pdf_path),"PDF",save_all=True,append_images=pdf_pages[1:],resolution=canvas["dpi"])
+        pdf_path=folder+"/"+(page_id or "book")+".pdf"
+        # Pillow otherwise inserts the current wall clock into the PDF.
+        pdf_pages[0].save(
+            safe_path(project.root,pdf_path), "PDF", save_all=True,
+            append_images=pdf_pages[1:], resolution=canvas["dpi"],
+            creationDate=None, modDate=None, quality=95, subsampling=0,
+        )
     result={"ok":True,"draft":draft,"font":str(font),"font_sha256":file_digest(font),"pages":output,"pdf":pdf_path,"issues":validation["issues"]}
     atomic_json(out/("render-"+(page_id or "all")+".json"),result)
     return result

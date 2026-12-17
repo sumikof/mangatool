@@ -15,3 +15,8 @@
 - 最終出力は validate_project(require_assets=true) とレビュー合格後にrender_pages(draft=false)。
 - 同じプロジェクトへの同時書き込みを避ける。画像生成は並列でも、素材登録・設計変更は逐次行う。
 - 機械検証で発見できない問題、使用したモデル・参照、未実施の視覚レビューを成果報告に明記する。
+
+## 差分制作
+- 最初に production_status / manga status で対象IDとページrevisionを絞る。patch_page の dry_run=true で art_changed を確認し、同じ元revisionで保存する。詳細は OPERATIONS.md。
+- 既存の絵の置換には明示的な変更指示と現物確認が必要。list_art_jobs(all_jobs=true) の asset_sha256 を replace_sha256 に渡す。競合時に最新値で自動再試行しない。
+- preview_page は preview/ に出力。render_pages は draft でも output/ を上書きする。ASSET_UPSCALE は入稿前に解消する。引き継ぎは DEVELOPMENT.md。

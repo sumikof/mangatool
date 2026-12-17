@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 from .core import Project, MangaError, init_project, json_read, SCHEMA_DIR
 from .render import render
+from .operations import STATES, patch_page, production_status
 from .layout import make_layout
 
 def main(argv=None):
@@ -15,10 +16,20 @@ def main(argv=None):
     p=sub.add_parser("layout");p.add_argument("--rows",required=True);p.add_argument("--margin",type=float,default=.055);p.add_argument("--gutter",type=float,default=.025);p.add_argument("--row-weights")
     p=sub.add_parser("schema");p.add_argument("type",choices=["project","page"])
     p=sub.add_parser("show");p.add_argument("--page")
+    p = sub.add_parser("status", help="Find panels by IDs, scene, shot, dialogue or artwork state")
+    p.add_argument("--page")
+    p.add_argument("--query", default="")
+    p.add_argument("--character", help="Exact character ID in the depicted cast")
+    p.add_argument("--state", choices=STATES)
+    p = sub.add_parser("patch-page", help="Apply a JSON array of edits to one page")
+    p.add_argument("page")
+    p.add_argument("file", help="JSON array of {panel_id, optional overlay_id, set: {...}}")
+    p.add_argument("--expect", required=True, help="Page revision from status or show")
+    p.add_argument("--dry-run", action="store_true")
     p=sub.add_parser("put-page");p.add_argument("file");p.add_argument("--expect")
     p=sub.add_parser("put-project");p.add_argument("file");p.add_argument("--expect",required=True)
     p=sub.add_parser("jobs");p.add_argument("--page");p.add_argument("--all",action="store_true")
-    p=sub.add_parser("attach");p.add_argument("page");p.add_argument("panel");p.add_argument("image");p.add_argument("--expect")
+    p=sub.add_parser("attach");p.add_argument("page");p.add_argument("panel");p.add_argument("image");p.add_argument("--expect");p.add_argument("--replace-sha256")
     p=sub.add_parser("validate");p.add_argument("--page");p.add_argument("--require-assets",action="store_true")
     p=sub.add_parser("render");p.add_argument("--page");p.add_argument("--draft",action="store_true");p.add_argument("--layers",action="store_true");p.add_argument("--pdf",action="store_true")
     sub.add_parser("mcp")
@@ -33,10 +44,14 @@ def main(argv=None):
         else:
             p=Project(a.project)
             if a.command=="show": result=p.snapshot(a.page)
+            elif a.command == "status":
+                result = production_status(p, a.page, a.query, a.state, a.character)
+            elif a.command == "patch-page":
+                result = patch_page(p, a.page, json_read(Path(a.file)), a.expect, a.dry_run)
             elif a.command=="put-page": result=p.put_page(json_read(Path(a.file)),a.expect)
             elif a.command=="put-project": result=p.put_project(json_read(Path(a.file)),a.expect)
             elif a.command=="jobs": result=p.jobs(a.page,a.all)
-            elif a.command=="attach": result=p.attach(a.page,a.panel,a.image,a.expect)
+            elif a.command=="attach": result=p.attach(a.page,a.panel,a.image,a.expect,a.replace_sha256)
             elif a.command=="validate": result=p.validate(a.page,a.require_assets)
             else: result=render(p,a.page,a.draft,a.layers,a.pdf)
         print(json.dumps(result,ensure_ascii=False,indent=2))

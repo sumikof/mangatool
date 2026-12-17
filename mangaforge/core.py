@@ -1,15 +1,18 @@
 from __future__ import annotations
 import hashlib
+import shutil
 import json
-import math
+from copy import deepcopy
+from functools import wraps
 import os
 from pathlib import Path
-import shutil
 import tempfile
 from typing import Any
 
 from jsonschema import Draft202012Validator
 from PIL import Image, ImageDraw, ImageOps
+
+from .context import continuity_errors, job_context
 
 SCHEMA_DIR = Path(__file__).parent
 
@@ -69,6 +72,31 @@ def rect_px(rect, width, height):
     x,y,w,h=rect
     return (round(x*width), round(y*height), round((x+w)*width), round((y+h)*height))
 
+def simple_polygon(points):
+    """Check the rasterized vertices. A repeated closing vertex is optional."""
+    if points[0] == points[-1]:
+        points = points[:-1]
+    if len(points) < 3 or len(set(points)) != len(points):
+        return False
+    edges = list(zip(points, points[1:] + points[:1]))
+    if not sum(x * v - y * u for (x, y), (u, v) in edges):
+        return False
+
+    def side(a, b, c):
+        return (b[0]-a[0]) * (c[1]-a[1]) - (b[1]-a[1]) * (c[0]-a[0])
+
+    for i, (a, b) in enumerate(edges):
+        for c, d in edges[i+2:]:
+            if a == d:  # first and last share the closing vertex
+                continue
+            if any(max(a[k], b[k]) < min(c[k], d[k]) or
+                   max(c[k], d[k]) < min(a[k], b[k]) for k in (0, 1)):
+                continue
+            if side(a,b,c) * side(a,b,d) <= 0 and side(c,d,a) * side(c,d,b) <= 0:
+                return False
+    return True
+
+
 def panel_mask(panel, width, height):
     x0,y0,x1,y1 = rect_px(panel["rect"], width, height)
     w,h=x1-x0,y1-y0
@@ -108,9 +136,30 @@ def init_project(root: Path, title: str):
     (root/"output").mkdir(exist_ok=True)
     return {"project":str(root),"created":["project.json","pages/p001.json"],"next":["jobs","attach","render"]}
 
+def serialized_write(method):
+    """Serialize cooperating writers and compare revisions against fresh disk state."""
+    @wraps(method)
+    def write(self, *args, **kwargs):
+        lock = self.root / ".mangaforge.lock"
+        try:
+            lock.mkdir()
+        except FileExistsError as exc:
+            raise MangaError("Project busy. Retry after the writer exits. After a crash, "
+                             "verify no writers are active before removing .mangaforge.lock.") from exc
+        try:
+            self._reload()
+            return method(self, *args, **kwargs)
+        finally:
+            lock.rmdir()
+    return write
+
+
 class Project:
     def __init__(self, root: str | Path):
         self.root=Path(root).resolve()
+        self._reload()
+
+    def _reload(self):
         self.data=json_read(self.root/"project.json")
         errors=schema_errors(self.data,"project.schema.json","project.json")
         if errors:
@@ -135,9 +184,10 @@ class Project:
     def snapshot(self,page_id=None):
         if page_id is not None:
             page=self.selected(page_id)[0]
-            return {"page":page,"revision":digest(page),"path":self.page_paths[page_id]}
-        return {"project":self.data,"revision":digest(self.data),"pages":[{"id":k,"path":self.page_paths[k],"revision":digest(v)} for k,v in self.pages.items()]}
+            return {"page":deepcopy(page),"revision":digest(page),"path":self.page_paths[page_id]}
+        return {"project":deepcopy(self.data),"revision":digest(self.data),"pages":[{"id":k,"path":self.page_paths[k],"revision":digest(v)} for k,v in self.pages.items()]}
 
+    @serialized_write
     def put_page(self,page,expected_revision=None):
         errors=schema_errors(page,"page.schema.json","page")
         if errors: raise MangaError("JSON schema validation failed",errors)
@@ -167,6 +217,7 @@ class Project:
                 raise
         return {"page_id":pid,"path":rel,"revision":digest(page),"issues":result["issues"]}
 
+    @serialized_write
     def put_project(self,data,expected_revision):
         errors=schema_errors(data,"project.schema.json","project")
         if errors: raise MangaError("JSON schema validation failed",errors)
@@ -183,18 +234,22 @@ class Project:
         atomic_json(self.root/"project.json",data)
         return {"revision":digest(data),"issues":result["issues"]}
 
-    def references(self, panel):
+    def references(self, panel, extra_refs=None):
+        if extra_refs is None:
+            _, extra_refs = job_context(self.data, panel["art"])
         refs=list(self.data["style"]["references"])
         for cid in panel["art"]["characters"]:
             if cid not in self.data["characters"]:
                 raise MangaError(f"Unknown character: {cid}")
             refs += self.data["characters"][cid]["references"]
         refs += panel["art"].get("references",[])
+        refs.extend(extra_refs)
         return [{"path":rel,"sha256":file_digest(safe_path(self.root,rel))} for rel in dict.fromkeys(refs)]
 
     def job(self, page, panel):
         art=panel["art"]
-        refs=self.references(panel)
+        context, extra_refs = job_context(self.data, art)
+        refs=self.references(panel, extra_refs)
         cast={c:self.data["characters"][c]["description"] for c in art["characters"]}
         style=self.data["style"]
         cw,ch=self.data["canvas"]["width"],self.data["canvas"]["height"]
@@ -211,35 +266,42 @@ class Project:
           f"TARGET ASPECT RATIO (width/height): {ratio}",
           "Use supplied reference images for identity and visual direction; keep characters distinct."
         ])
+        if context:
+            prompt += "\nCONTINUITY SETTING: " + json.dumps(context, ensure_ascii=False, sort_keys=True)
         spec={"prompt":prompt,"references":refs,"aspect_ratio":ratio}
         fp=digest(spec)
         path=f"assets/{page['id']}/{panel['id']}.png"
         metadata=f"assets/{page['id']}/{panel['id']}.json"
         status="missing"
         img=safe_path(self.root,path); meta=safe_path(self.root,metadata)
+        checksum = file_digest(img) if img.is_file() else None
         if img.exists():
             status="untracked"
             if meta.exists():
                 try:
                     record=json_read(meta)
                     if record.get("job_hash") != fp: status="stale"
-                    elif record.get("asset_sha256") != file_digest(img): status="modified"
+                    elif record.get("asset_sha256") != checksum: status="modified"
                     else: status="ready"
                 except (MangaError, AttributeError): status="untracked"
-        return {"page_id":page["id"],"panel_id":panel["id"],"order":panel["order"],"asset_path":path,"job_hash":fp,"status":status,**spec}
+        return {"page_id":page["id"],"panel_id":panel["id"],"order":panel["order"],"asset_path":path,"asset_sha256":checksum,"job_hash":fp,"status":status,**spec}
 
     def jobs(self,page_id=None, all_jobs=False):
         jobs=[self.job(page,p) for page in self.selected(page_id) for p in sorted(page["panels"],key=lambda p:p["order"])]
         return {"project":str(self.root),"count":len(jobs if all_jobs else [j for j in jobs if j["status"]!="ready"]),"jobs":jobs if all_jobs else [j for j in jobs if j["status"]!="ready"]}
 
-    def attach(self,page_id,panel_id,source,expected_hash=None):
+    @serialized_write
+    def attach(self,page_id,panel_id,source,expected_hash=None,replace_sha256=None):
         page=self.selected(page_id)[0]
         matches=[p for p in page["panels"] if p["id"]==panel_id]
         if len(matches)!=1: raise MangaError(f"Unknown or duplicate panel: {page_id}/{panel_id}")
         job=self.job(page,matches[0])
-        if expected_hash and expected_hash!=job["job_hash"]:
+        if expected_hash is not None and expected_hash!=job["job_hash"]:
             raise MangaError("Job changed since generation; regenerate or review before attaching")
         target=safe_path(self.root,job["asset_path"])
+        current = file_digest(target) if target.exists() else None
+        if current != replace_sha256 or (current and not expected_hash):
+            raise MangaError("Review existing artwork and supply current replace_sha256 and job hash from jobs --all")
         target.parent.mkdir(parents=True,exist_ok=True)
         try:
             with Image.open(source) as opened:
@@ -248,6 +310,13 @@ class Project:
                 with tempfile.NamedTemporaryFile(suffix=".png",dir=target.parent,delete=False) as fp: tmp=Path(fp.name)
                 try:
                     img.save(tmp,format="PNG")
+                    if current:
+                        archive = safe_path(self.root, f"history/{page_id}/{panel_id}/{current}.png")
+                        archive.parent.mkdir(parents=True, exist_ok=True)
+                        if not archive.exists():
+                            shutil.copyfile(target, archive)
+                        if file_digest(archive) != current:
+                            raise MangaError("Archive mismatch. Check history before replacing artwork.")
                     os.replace(tmp,target)
                 finally: tmp.unlink(missing_ok=True)
         except (OSError, ValueError) as exc:
@@ -257,7 +326,7 @@ class Project:
 
     def validate(self, page_id=None, require_assets=False):
         from .render import find_font, inspect_overlay
-        issues=[]
+        issues=continuity_errors(self.data)
         def add(severity,code,loc,msg): issues.append({"severity":severity,"code":code,"location":loc,"message":msg})
         cw,ch=self.data["canvas"]["width"],self.data["canvas"]["height"]
         try: font=find_font(self)
@@ -290,9 +359,18 @@ class Project:
                 try:
                     j=self.job(page,p)
                     if j["status"]!="ready": add("error" if require_assets else "warning","ASSET_"+j["status"].upper(),loc,"Artwork "+j["status"])
+                    else:
+                        with Image.open(safe_path(self.root,j["asset_path"])) as source:
+                            if source.width < pw or source.height < ph:
+                                add("warning","ASSET_UPSCALE",loc,
+                                    f"{source.width}x{source.height} source for {pw}x{ph} panel. Review print resolution.")
+                except OSError as e: add("error","ASSET_READ",loc,str(e))
                 except MangaError as e: add("error","REFERENCE",loc,str(e))
                 seen_overlays=set()
-                full_box, local_mask,_=panel_mask(p,cw,ch)
+                _, local_mask,points=panel_mask(p,cw,ch)
+                if "polygon" in p and not simple_polygon(points):
+                    add("error","PANEL_POLYGON",loc,"Use a non-empty polygon without crossings or duplicate vertices")
+                    continue
                 pw,ph=local_mask.size
                 overlay_rects=[]
                 for o in p["overlays"]:
@@ -308,6 +386,9 @@ class Project:
                         if local_mask.getpixel((min(pw-1,round(tx*pw)),min(ph-1,round(ty*ph))))==0:
                             add("error","TAIL_CLIPPED",oloc,"Tail tip is outside the panel polygon")
                     b=rect_px(o["rect"],pw,ph)
+                    if b[0] >= b[2] or b[1] >= b[3]:
+                        add("error","OVERLAY_SIZE",oloc,"Overlay has zero pixel area. Enlarge its rect.")
+                        continue
                     if local_mask.crop(b).getextrema()[0]==0:
                         add("warning","OVERLAY_CLIPPED",oloc,"Overlay bounding box crosses panel polygon; check preview")
                     for other,pr in overlay_rects:

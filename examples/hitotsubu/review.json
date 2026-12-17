@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "status": "needs_revision",
+  "source": "examples/history.py",
+  "scope": "原作、作画素材、合成縮小見本。印刷校正なし",
+  "findings": [
+    {"target":"p002/reveal","severity":"major","evidence":"床板の目に比べて籾が大きく、板の隙間から離れている。原作の一粒が巨大な物体に見える。","fix":"床板の継ぎ目に沿う小さな籾に限定して描き直す。"},
+    {"target":"p002/reply","severity":"minor","evidence":"原作で袖にある願い書が胸元に出ている。","fix":"願い書を取り出す動作をネームに明記するか手元だけ修正する。"},
+    {"target":"p001,p002","severity":"major","evidence":"4コマすべてASSET_UPSCALE。出力DPIだけでは筆線の細部を保証できない。","fix":"各コマの実寸以上の素材で再登録し、等倍と印刷で照合する。"}
+  ]
+}
