@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "events": [
+    {
+      "action": "approve",
+      "reviewer": "Codex visual proof review",
+      "source": "source.txt",
+      "state": {
+        "project": "66e0dd777f1b59c678fc83b93eae8e2efb5cc48e140067ea1df97e4397385cf2",
+        "page": "af2a007a5d23e59265265b82132de876b6a2fafbfe9fb148c306e698a6252ab0",
+        "source": "source.txt",
+        "source_sha256": "03bf173198ff52c8aa5656235a438ab97cdc5d7907ffbbb8a092874ef36fddb6",
+        "art": {
+          "reply": [
+            "f49f593677955bd84142fbdaeb43003ae1813992105e004bb3f84765198c060c",
+            "ready",
+            "5b21f375a6ecea81c02c5ada923243f67abfb243cc38832bdef8353dbacdde94"
+          ],
+          "reveal": [
+            "546355a5a7a1fcf277d43b18b0561d1331ae40f4233a658ef359a00f03bd953a",
+            "ready",
+            "73c4a3172bce46aabbbf9455a5a8940b185cd29a2b0aba6e57e3c79baafef097"
+          ],
+          "grain": [
+            "665101927933601d8d0e9ba787eac6924669c84fc8071d8b08e45e977de90af2",
+            "ready",
+            "f49d16be03c876042eaa4d26687ce84270d46e88dc26c60ef848658a078c369e"
+          ]
+        },
+        "font": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a"
+      },
+      "findings": []
+    }
+  ]
+}

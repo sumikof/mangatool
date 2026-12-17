@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "status": "approved_for_sample",
+  "scope": "原作、外部生成素材、合成した右綴じ見開きの画面校正",
+  "machine": {"errors": 0, "warnings": 0, "dpi": 300, "canvas": [1600, 2260]},
+  "findings": [
+    {"target":"p002/reveal","severity":"major","evidence":"初版の籾は床板との寸法比が不自然。","fix":"空の蔵を見せた後、独立した接写コマgrainで板の隙間の籾を見せた。","status":"resolved"},
+    {"target":"p002/reply","severity":"minor","evidence":"初版は袖に隠したはずの願い書が胸元に露出。","fix":"手元を外した胸像に差し替えた。","status":"resolved"},
+    {"target":"p001,p002","severity":"major","evidence":"初版では全4コマの素材を拡大していた。","fix":"個別に再作画し、1ページ目の上下配分を調整した。全5コマで拡大なし。","status":"resolved"}
+  ],
+  "notes": "門番と弥吉は対向し、表情と吹き出しが分離。天保・種籾にルビを追加。遠景の人物の指や史実の細部、紙の網点・色再現は未保証。"
+}

@@ -20,3 +20,8 @@
 - 最初に production_status / manga status で対象IDとページrevisionを絞る。patch_page の dry_run=true で art_changed を確認し、同じ元revisionで保存する。詳細は OPERATIONS.md。
 - 既存の絵の置換には明示的な変更指示と現物確認が必要。list_art_jobs(all_jobs=true) の asset_sha256 を replace_sha256 に渡す。競合時に最新値で自動再試行しない。
 - preview_page は preview/ に出力。render_pages は draft でも output/ を上書きする。ASSET_UPSCALE は入稿前に解消する。引き継ぎは DEVELOPMENT.md。
+
+## v0.2 の審査と出版
+- 新規制作は README 冒頭から該当工程のガイドだけを開く。外部作画は generation の register → 候補の目視確認 → promote。課金は既定で無効。見積限度を超える場合に上限を自動で引き上げない。
+- 原作をプロジェクト内に保存し、review_page に同じ source を渡す。審査 revision とページ編集 revision は異なる。修正依頼には対象・重大度・根拠・修正案を含める。承認済みデータの unlock は明示指示があるときだけ行う。
+- render は校正用。全ページをレビュー後に publish で版を確定する。返された manifest のファイルだけを使用し、未検証の商業印刷適合性を保証しない。

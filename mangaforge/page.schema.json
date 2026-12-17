@@ -17,6 +17,20 @@
         "text":{"type":"string","minLength":1},
         "tail":{"$ref":"#/$defs/point"},
         "direction":{"enum":["vertical","horizontal"]},
+        "letter_spacing":{"type":"number","minimum":0,"maximum":1},
+        "line_spacing":{"type":"number","minimum":0,"maximum":2},
+        "annotations":{"type":"array","items":{
+          "type":"object","additionalProperties":false,"required":["start","base","kind"],
+          "properties":{
+            "start":{"type":"integer","minimum":0,"description":"Zero-based Unicode code point offset into text"},
+            "base":{"type":"string","minLength":1,"pattern":"^[^\\r\\n]+$"},
+            "kind":{"enum":["ruby","tcy"]},
+            "reading":{"type":"string","pattern":"^[^\\s]+$"}
+          },
+          "if":{"properties":{"kind":{"const":"ruby"}}},
+          "then":{"required":["reading"]},
+          "else":{"not":{"required":["reading"]},"properties":{"base":{"pattern":"^[a-zA-Z0-9!?]{1,4}$"}}}
+        }},
         "font_scale":{"type":"number","minimum":0.45,"maximum":2},
         "min_font_scale":{"type":"number","minimum":0.35,"maximum":2},
         "rotation":{"type":"number","minimum":-45,"maximum":45}
@@ -33,6 +47,15 @@
         "order":{"type":"integer","minimum":1},
         "rect":{"$ref":"#/$defs/rect"},
         "polygon":{"type":"array","minItems":3,"items":{"$ref":"#/$defs/point"}},
+        "effects":{"type":"array","maxItems":8,"items":{
+          "type":"object","required":["kind"],"additionalProperties":false,
+          "properties":{
+            "kind":{"enum":["focus","speed","tone"]},
+            "center":{"$ref":"#/$defs/point"},
+            "count":{"type":"integer","minimum":4,"maximum":500},
+            "opacity":{"$ref":"#/$defs/unit"}
+          }
+        }},
         "border":{"type":"boolean"},
         "art":{"type":"object","additionalProperties":false,"required":["scene","shot","composition","characters"],"properties":{
           "views":{"type":"object","propertyNames":{"$ref":"#/$defs/id"},"additionalProperties":{"$ref":"#/$defs/id"}},

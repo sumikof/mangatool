@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mangaforge-agent"
-version = "0.1.0"
+version = "0.2.0"
 description = "Agent-first deterministic manga page assembly"
 requires-python = ">=3.10"
 dependencies = ["Pillow>=10", "jsonschema>=4.20"]

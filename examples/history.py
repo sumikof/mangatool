@@ -58,7 +58,7 @@ def storyboard():
             {"id": "p002", "panels": [reply, reveal]}]
 
 
-def prepare(root, font):
+def prepare(root, font, pages=None):
     if root.exists() and any(p.name != "incoming" for p in root.iterdir()):
         raise SystemExit("Use a new directory containing at most incoming/")
     init_project(root, "一粒")
@@ -87,7 +87,7 @@ def prepare(root, font):
         },
     }
     project.put_project(data, project.snapshot()["revision"])
-    first, second = storyboard()
+    first, second = pages or storyboard()
     project.put_page(first, project.snapshot("p001")["revision"])
     project.put_page(second)
     draft = render(project, draft=True)

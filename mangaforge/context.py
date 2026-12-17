@@ -1,8 +1,31 @@
 """Resolve the visual subset of the production bible used by one panel."""
 
 
+def scene_states(story, sid):
+    """Explicit ancestry only. Never infer a predecessor from page/file order."""
+    from .core import MangaError
+    scenes = story.get("scenes", {})
+    lineage = []
+    seen = set()
+    while sid is not None:
+        if sid in seen:
+            raise MangaError(f"Cycle in scene inheritance at {sid}. Remove the circular link.")
+        if sid not in scenes:
+            raise MangaError(f"Unknown predecessor {sid}. Correct scene.inherits.")
+        seen.add(sid)
+        scene = scenes[sid]
+        lineage.append(scene.get("states", {}))
+        sid = scene.get("inherits")
+    merged = {}
+    for states in reversed(lineage):
+        for character, fields in states.items():
+            merged.setdefault(character, {}).update(fields)
+    return merged
+
+
 def continuity_errors(data):
     """Check the complete story graph, even scenes without storyboard panels."""
+    from .core import MangaError
     story = data.get("continuity", {})
     issues = []
 
@@ -20,6 +43,12 @@ def continuity_errors(data):
         check(f"episodes/{eid}/chapter_id", "chapters", episode["chapter_id"])
     for sid, scene in story.get("scenes", {}).items():
         base = f"scenes/{sid}"
+        if "inherits" in scene:
+            try:
+                scene_states(story, sid)
+            except MangaError as exc:
+                issues.append({"severity": "error", "code": "SCENE_INHERITANCE",
+                               "location": f"project.json:continuity/{base}/inherits", "message": str(exc)})
         check(f"{base}/episode_id", "episodes", scene["episode_id"])
         check(f"{base}/location_id", "locations", scene["location_id"])
         for cid, state in scene.get("states", {}).items():
@@ -57,7 +86,7 @@ def job_context(data, art):
         scene = resolve("scenes", art["scene_id"])
         context["location"] = resolve("locations", scene["location_id"])
         context["time"] = scene["time"]
-        states = scene.get("states", {})
+        states = scene_states(story, art["scene_id"])
         for cid in art["characters"]:
             if cid not in states:
                 continue

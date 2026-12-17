@@ -9,7 +9,7 @@ from pathlib import Path
 import tempfile
 from typing import Any
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, validators
 from PIL import Image, ImageDraw, ImageOps
 
 from .context import continuity_errors, job_context
@@ -59,10 +59,17 @@ def safe_path(root: Path, rel: str) -> Path:
         raise MangaError(f"Path outside project: {rel}")
     return p
 
+# Pillow coordinates and string offsets require native integers, not 1.0.
+ProjectValidator = validators.extend(
+    Draft202012Validator,
+    type_checker=Draft202012Validator.TYPE_CHECKER.redefine("integer", lambda _, v: type(v) is int),
+)
+
+
 def schema_errors(data, schema_file, location):
     schema = json_read(SCHEMA_DIR / schema_file)
     return [{"severity":"error","code":"SCHEMA","location":location + ":" + "/".join(map(str,e.absolute_path)),"message":e.message}
-            for e in Draft202012Validator(schema).iter_errors(data)]
+            for e in ProjectValidator(schema).iter_errors(data)]
 
 def rect_valid(rect):
     x,y,w,h=rect
@@ -193,6 +200,11 @@ class Project:
         if errors: raise MangaError("JSON schema validation failed",errors)
         pid=page["id"]
         old=self.pages.get(pid)
+        from .review import ensure_unlocked
+        if old is None:
+            ensure_unlocked(self)
+        else:
+            ensure_unlocked(self, pid)
         if old is not None and (not expected_revision or expected_revision!=digest(old)):
             raise MangaError("Page revision mismatch; read the current page before editing")
         if old is None and expected_revision is not None:
@@ -219,6 +231,8 @@ class Project:
 
     @serialized_write
     def put_project(self,data,expected_revision):
+        from .review import ensure_unlocked
+        ensure_unlocked(self)
         errors=schema_errors(data,"project.schema.json","project")
         if errors: raise MangaError("JSON schema validation failed",errors)
         if not expected_revision or expected_revision!=digest(self.data):
@@ -292,6 +306,8 @@ class Project:
 
     @serialized_write
     def attach(self,page_id,panel_id,source,expected_hash=None,replace_sha256=None):
+        from .review import ensure_unlocked
+        ensure_unlocked(self, page_id)
         page=self.selected(page_id)[0]
         matches=[p for p in page["panels"] if p["id"]==panel_id]
         if len(matches)!=1: raise MangaError(f"Unknown or duplicate panel: {page_id}/{panel_id}")
@@ -343,7 +359,8 @@ class Project:
                 seen_ids.add(p["id"]);orders.add(p["order"])
                 if not rect_valid(p["rect"]):
                     add("error","PANEL_BOUNDS",loc,"Panel rect exceeds page or is empty");continue
-                _,_,pw,ph=rect_px([0,0,p["rect"][2],p["rect"][3]],cw,ch)
+                left,top,right,bottom = rect_px(p["rect"],cw,ch)
+                pw,ph = right-left,bottom-top
                 if pw<40 or ph<40:
                     add("error","PANEL_SIZE",loc,"Panel is too small");continue
                 box,mask,_=panel_mask(p,sw,sh)

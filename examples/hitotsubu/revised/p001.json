@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "events": [
+    {
+      "action": "approve",
+      "reviewer": "Codex visual proof review",
+      "source": "source.txt",
+      "state": {
+        "project": "66e0dd777f1b59c678fc83b93eae8e2efb5cc48e140067ea1df97e4397385cf2",
+        "page": "fbc743f935cbbb664a91eb461667f006a780976e9f1693f77fed81162d5e818a",
+        "source": "source.txt",
+        "source_sha256": "03bf173198ff52c8aa5656235a438ab97cdc5d7907ffbbb8a092874ef36fddb6",
+        "art": {
+          "approach": [
+            "062f787cc637d123fd5b2dbae3a296371eed0132e66c2ec300f28fdf09230ad6",
+            "ready",
+            "fe51e0dd95a983627d1835cdb093f4c4012cd0e8b95ea028279e5424149bbdda"
+          ],
+          "challenge": [
+            "350b9d33a90a60e77be866ee2980fc8514c3d030ddfd45df3fdec9ee5d80b535",
+            "ready",
+            "8a4d4e71c50e62ddc2a8290dcdf1f95b3343551bc80d56a6546a39aa63d7efe1"
+          ]
+        },
+        "font": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a"
+      },
+      "findings": []
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from .effects import ink_effects
 import math
 import unicodedata
 from pathlib import Path
@@ -78,6 +79,134 @@ def _layout(text, font, vertical, w, h):
     th=max(s[1] for s in sizes) if vertical else sum(s[1] for s in sizes)+gap*(len(lines)-1)
     return lines,boxes,sizes,gap,tw,th,direction
 
+def _annotated_units(o, vertical):
+    """Validate anchored text ranges before trying any font sizes."""
+    text = o["text"]
+    ranges = {}
+    end = 0
+    for annotation in sorted(o.get("annotations", []), key=lambda a: a["start"]):
+        start, base = annotation["start"], annotation["base"]
+        if start < end or not text.startswith(base, start):
+            raise MangaError(f"Check overlapping or stale annotation at offset {start}: {base}")
+        end = start + len(base)
+        if any(i < len(text) and unicodedata.category(text[i]).startswith("M") for i in (start, end)):
+            raise MangaError(f"Annotation splits a combining sequence at {start}")
+        if annotation["kind"] == "tcy" and not vertical:
+            raise MangaError("tcy requires vertical text")
+        ranges[start] = annotation
+
+    paragraphs = [[]]
+    i = 0
+    while i < len(text):
+        if text[i] == "\n":
+            paragraphs.append([])
+            i += 1
+            continue
+        item = ranges.get(i)
+        if item is None:
+            j = i + 1
+            while j < len(text) and unicodedata.category(text[j]).startswith("M"):
+                j += 1
+            item = {"kind": "plain", "base": text[i:j]}
+        groups = paragraphs[-1]
+        if not groups or (text[i-1] not in NO_END and text[i] not in NO_START):
+            groups.append([])
+        groups[-1].append(item)
+        i += len(item["base"])
+    return paragraphs
+
+
+def _grid_layout(paragraphs, o, font, vertical, w, h):
+    """Lay out in reading and cross axes. Store placements for the drawing pass."""
+    em = font.size
+    ruby_em = max(1, round(em / 2))
+    tracking = round(em * o.get("letter_spacing", 0))
+    leading = round(em * o.get("line_spacing", .19))
+    limit = h if vertical else w
+    rows = []
+    for paragraph in paragraphs:
+        row = []
+        used = 0
+        for group in paragraph:
+            run = []
+            for item in group:
+                count = 1 if item["kind"] == "tcy" else len(_cells(item["base"]))
+                span = count * em + (count - 1) * tracking
+                span = max(span, len(_cells(item.get("reading", ""))) * ruby_em)
+                run.append((item, span))
+            length = sum(span for _, span in run) + (len(run) - 1) * tracking
+            if row and used + tracking + length > limit:
+                rows.append((row, used))
+                row, used = [], 0
+            used += length + (tracking if row else 0)
+            row.extend(run)
+        rows.append((row, used))
+
+    along = max(length for _, length in rows)
+    across = 0
+    placements = []
+    for row, length in rows:
+        extra = ruby_em + 1 if any("reading" in a for a, _ in row) else 0
+        offset = (along - length) // 2
+        for item, span in row:
+            placements.append((item, offset, across, extra, span))
+            offset += span + tracking
+        across += em + extra + leading
+    across -= leading
+    return {"size": (across, along) if vertical else (along, across),
+            "placements": placements, "tracking": tracking, "ruby_em": ruby_em}
+
+
+def _cells(text):
+    cells = []
+    for c in text:
+        if cells and unicodedata.category(c).startswith("M"):
+            cells[-1] += c
+        else:
+            cells.append(c)
+    return cells
+
+
+def _draw_grid(local, metrics, vertical, stroke):
+    plan, font = metrics["grid"], metrics["font"]
+    ruby_font = font.font_variant(size=plan["ruby_em"])
+    width, height = plan["size"]
+    left = (local.width - width) // 2
+    top = (local.height - height) // 2
+
+    def draw_run(chars, face, pos, cross, span, spacing, sideways=False):
+        em = face.size
+        pos += (span - len(chars) * em - (len(chars) - 1) * spacing) // 2
+        direction = "ttb" if vertical and not sideways else "ltr"
+        for char in chars:
+            x, y = (width - cross - em, pos) if vertical else (pos, cross)
+            options = dict(direction=direction, language="ja")
+            x0, y0, x1, y1 = face.getbbox(char, **options)
+            # Preserve punctuation placement within the Japanese em square.
+            if direction == "ttb":
+                # Vertical punctuation carries an offset relative to the column.
+                x0, x1 = min(x0, 0), max(x1, em) if char in "、。，．" else x1
+            elif not sideways:
+                ascent = face.getmetrics()[0]
+                y0, y1 = min(y0, ascent - round(.88 * em)), max(y1, ascent + round(.12 * em))
+            pad = min(stroke, max(0, em // 4))
+            tile = Image.new("RGBA", (max(1, x1-x0+2*pad), max(1, y1-y0+2*pad)))
+            ImageDraw.Draw(tile).text((pad-x0, pad-y0), char, font=face, **options,
+                                      fill="black", stroke_width=pad, stroke_fill="white")
+            if sideways and tile.width > em:
+                tile = tile.resize((em, tile.height), Image.Resampling.LANCZOS)
+            tile.thumbnail((em, em), Image.Resampling.LANCZOS)
+            local.alpha_composite(tile, (left+x+(em-tile.width)//2, top+y+(em-tile.height)//2))
+            pos += em + spacing
+
+    for item, pos, cross, extra, span in plan["placements"]:
+        tcy = item["kind"] == "tcy"
+        chars = [item["base"]] if tcy else _cells(item["base"])
+        draw_run(chars, font, pos, cross + extra, span, plan["tracking"], tcy)
+        if "reading" in item:
+            draw_run(_cells(item["reading"]), ruby_font, pos, cross, span, 0)
+
+
 def inspect_overlay(o,pw,ph,font_path,page_width):
     x0,y0,x1,y1=rect_px(o["rect"],pw,ph)
     w,h=x1-x0,y1-y0
@@ -89,9 +218,17 @@ def inspect_overlay(o,pw,ph,font_path,page_width):
     maximum=round(base*o.get("font_scale",1.0))
     minimum=round(base*o.get("min_font_scale",.55))
     if minimum>maximum: raise MangaError("min_font_scale must not exceed font_scale")
+    grid = any(k in o for k in ('annotations', 'letter_spacing', 'line_spacing'))
+    paragraphs = _annotated_units(o, vertical) if grid else None
     fit=None
     for size in range(maximum,minimum-1,-1):
         font=_font(font_path,size,vertical)
+        if grid:
+            plan = _grid_layout(paragraphs, o, font, vertical, iw, ih)
+            if plan["size"][0] <= iw and plan["size"][1] <= ih:
+                return {"fits": True, "font_size": size, "box": [x0,y0,x1,y1],
+                        "grid": plan, "font": font}
+            continue
         layout=_layout(o["text"],font,vertical,iw,ih)
         if layout[4]<=iw and layout[5]<=ih:
             fit=(font,layout);break
@@ -141,25 +278,28 @@ def _shape_mask(o,pw,ph):
 
 def _draw_text(layer,o,metrics):
     font=metrics["font"]
-    lines,boxes,sizes,gap,tw,th,direction=metrics["layout"]
     x0,y0,x1,y1=metrics["box"]
     w,h=x1-x0,y1-y0
     local=Image.new("RGBA",(w,h))
     d=ImageDraw.Draw(local)
     stroke=max(1,round(font.size*.08)) if o["kind"]=="sfx" else 0
-    if direction=="ttb":
-        pos=(w+tw)/2
-        for line,b,size in zip(lines,boxes,sizes):
-            if line:
-                x=pos-size[0]-b[0]; y=(h-size[1])/2-b[1]
-                d.text((x,y),line,font=font,direction=direction,language="ja",fill="black",stroke_width=stroke,stroke_fill="white")
-            pos-=size[0]+gap
+    if "grid" in metrics:
+        _draw_grid(local, metrics, o.get("direction","vertical")=="vertical", stroke)
     else:
-        pos=(h-th)/2
-        for line,b,size in zip(lines,boxes,sizes):
-            if line:
-                d.text(((w-size[0])/2-b[0],pos-b[1]),line,font=font,direction=direction,language="ja",fill="black",stroke_width=stroke,stroke_fill="white")
-            pos+=size[1]+gap
+        lines,boxes,sizes,gap,tw,th,direction=metrics["layout"]
+        if direction=="ttb":
+            pos=(w+tw)/2
+            for line,b,size in zip(lines,boxes,sizes):
+                if line:
+                    x=pos-size[0]-b[0]; y=(h-size[1])/2-b[1]
+                    d.text((x,y),line,font=font,direction=direction,language="ja",fill="black",stroke_width=stroke,stroke_fill="white")
+                pos-=size[0]+gap
+        else:
+            pos=(h-th)/2
+            for line,b,size in zip(lines,boxes,sizes):
+                if line:
+                    d.text(((w-size[0])/2-b[0],pos-b[1]),line,font=font,direction=direction,language="ja",fill="black",stroke_width=stroke,stroke_fill="white")
+                pos+=size[1]+gap
     if o["kind"]=="sfx" and o.get("rotation",0):
         local=local.rotate(o["rotation"],resample=Image.Resampling.BICUBIC,expand=True)
         local.thumbnail((w,h),Image.Resampling.LANCZOS)
@@ -179,19 +319,20 @@ def _draw_overlay(balloons,letters,o,font_path,page_width,stroke):
     _draw_text(letters,o,metrics)
     return metrics["font_size"]
 
-def render(project,page_id=None,draft=False,layers=False,pdf=False,*,preview=False):
+def render(project,page_id=None,draft=False,layers=False,pdf=False,*,preview=False,_destination=None):
     validation=project.validate(page_id,require_assets=not draft)
     if not validation["ok"]: raise MangaError("Validation failed",validation["issues"])
     canvas=project.data["canvas"]
     cw,ch=canvas["width"],canvas["height"]
     font=find_font(project)
-    folder = "preview" if preview else "output"
+    folder = _destination or ("preview" if preview else "output")
     out=safe_path(project.root,folder)
     out.mkdir(parents=True,exist_ok=True)
     output=[];pdf_pages=[]
     border=max(2,round(cw*.0035))
     for page in project.selected(page_id):
         art_layer=Image.new("RGBA",(cw,ch))
+        effects_layer = None
         frame_layer=Image.new("RGBA",(cw,ch))
         balloon_layer=Image.new("RGBA",(cw,ch))
         text_layer=Image.new("RGBA",(cw,ch))
@@ -218,6 +359,10 @@ def render(project,page_id=None,draft=False,layers=False,pdf=False,*,preview=Fal
             else:
                 raise MangaError("Missing asset: "+job["asset_path"])
             art_layer.paste(art,(x0,y0),mask)
+            if p.get("effects"):
+                if effects_layer is None:
+                    effects_layer = Image.new("RGBA", (cw, ch))
+                effects_layer.alpha_composite(ink_effects(mask, p["effects"]), (x0, y0))
             if p.get("border",True):
                 local=Image.new("RGBA",(pw,ph))
                 draw=ImageDraw.Draw(local)
@@ -236,7 +381,10 @@ def render(project,page_id=None,draft=False,layers=False,pdf=False,*,preview=Fal
                     page_layer.alpha_composite(local_layer,(x0,y0))
             meta.append({"panel_id":p["id"],"artwork_status":job["status"],"overlays":overlay_metrics})
         composite=Image.new("RGBA",(cw,ch),canvas.get("paper","#ffffff"))
-        page_layers = {"art":art_layer, "frames":frame_layer, "balloons":balloon_layer, "text":text_layer}
+        page_layers = {"art": art_layer}
+        if effects_layer is not None:
+            page_layers["effects"] = effects_layer
+        page_layers.update(frames=frame_layer, balloons=balloon_layer, text=text_layer)
         for layer in page_layers.values():
             composite.alpha_composite(layer)
         filename=f"{page['id']}.png"; target=safe_path(project.root,f"{folder}/{filename}")
@@ -260,7 +408,7 @@ def render(project,page_id=None,draft=False,layers=False,pdf=False,*,preview=Fal
         composite.close()
     pdf_path=None
     if pdf and pdf_pages:
-        pdf_path=folder+"/"+(page_id or "book")+".pdf"
+        pdf_path=folder+"/"+("book.page" if page_id == "book" else page_id or "book")+".pdf"
         # Pillow otherwise inserts the current wall clock into the PDF.
         pdf_pages[0].save(
             safe_path(project.root,pdf_path), "PDF", save_all=True,
@@ -268,5 +416,7 @@ def render(project,page_id=None,draft=False,layers=False,pdf=False,*,preview=Fal
             creationDate=None, modDate=None, quality=95, subsampling=0,
         )
     result={"ok":True,"draft":draft,"font":str(font),"font_sha256":file_digest(font),"pages":output,"pdf":pdf_path,"issues":validation["issues"]}
-    atomic_json(out/("render-"+(page_id or "all")+".json"),result)
+    manifest = "all.page" if page_id == "all" else page_id or "all"
+    if _destination is None:
+        atomic_json(out/("render-"+manifest+".json"),result)
     return result

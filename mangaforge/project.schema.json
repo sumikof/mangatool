@@ -31,6 +31,7 @@
     "scene":{
       "type":"object","additionalProperties":false,"required":["episode_id","location_id","time"],
       "properties":{
+        "inherits":{"$ref":"#/$defs/id"},
         "episode_id":{"$ref":"#/$defs/id"},
         "location_id":{"$ref":"#/$defs/id"},
         "time":{"$ref":"#/$defs/text"},
