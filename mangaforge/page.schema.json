@@ -8,13 +8,27 @@
     "unit":{"type":"number","minimum":0,"maximum":1},
     "point":{"type":"array","minItems":2,"maxItems":2,"items":{"$ref":"#/$defs/unit"}},
     "rect":{"type":"array","minItems":4,"maxItems":4,"items":{"$ref":"#/$defs/unit"}},
+    "instruction":{"type":"string","pattern":"\\S"},
+    "direction":{
+      "type":"object","additionalProperties":false,"minProperties":1,
+      "properties":{
+        "purpose":{"$ref":"#/$defs/instruction","description":"Editorial beat; never sent to the image model."},
+        "density":{"enum":["sparse","balanced","dense"],"description":"How selectively to describe textures and background."},
+        "eyeline":{"$ref":"#/$defs/instruction","description":"Where a character looks in the panel."},
+        "acting":{"$ref":"#/$defs/instruction","description":"A visible gesture or expression."},
+        "omit":{"$ref":"#/$defs/instruction","description":"Visual details to leave out."}
+      }
+    },
     "overlay":{
       "type":"object","additionalProperties":false,"required":["id","kind","rect","text"],
+      "dependentSchemas":{"contour":{"properties":{"kind":{"const":"speech"}}},"speaker":{"properties":{"kind":{"enum":["speech","thought","shout"]}}}},
       "properties":{
         "id":{"$ref":"#/$defs/id"},
+        "speaker":{"$ref":"#/$defs/id","description":"Project character ID; an off-screen speaker need not appear in art.characters."},
         "kind":{"enum":["speech","thought","shout","caption","sfx"]},
         "rect":{"$ref":"#/$defs/rect"},
         "text":{"type":"string","minLength":1},
+        "contour":{"enum":["oval","soft"]},
         "tail":{"$ref":"#/$defs/point"},
         "direction":{"enum":["vertical","horizontal"]},
         "letter_spacing":{"type":"number","minimum":0,"maximum":1},
@@ -44,7 +58,12 @@
       "type":"object","additionalProperties":false,"required":["id","order","rect","art","overlays"],
       "properties":{
         "id":{"$ref":"#/$defs/id"},
+        "keep_clear":{"type":"array","maxItems":24,"items":{
+          "type":"object","required":["label","rect"],"additionalProperties":false,
+          "properties":{"label":{"$ref":"#/$defs/instruction"},"rect":{"$ref":"#/$defs/rect"}}
+        }},
         "order":{"type":"integer","minimum":1},
+        "direction":{"$ref":"#/$defs/direction"},
         "rect":{"$ref":"#/$defs/rect"},
         "polygon":{"type":"array","minItems":3,"items":{"$ref":"#/$defs/point"}},
         "effects":{"type":"array","maxItems":8,"items":{

@@ -12,7 +12,7 @@ from typing import Any
 from jsonschema import Draft202012Validator, validators
 from PIL import Image, ImageDraw, ImageOps
 
-from .context import continuity_errors, job_context
+from .context import continuity_errors, direction_prompt, job_context
 
 SCHEMA_DIR = Path(__file__).parent
 
@@ -282,6 +282,8 @@ class Project:
         ])
         if context:
             prompt += "\nCONTINUITY SETTING: " + json.dumps(context, ensure_ascii=False, sort_keys=True)
+        if instructions := direction_prompt(panel.get("direction", {})):
+            prompt += "\n" + instructions
         spec={"prompt":prompt,"references":refs,"aspect_ratio":ratio}
         fp=digest(spec)
         path=f"assets/{page['id']}/{panel['id']}.png"
@@ -341,7 +343,7 @@ class Project:
         return {"page_id":page_id,"panel_id":panel_id,"asset_path":job["asset_path"],"job_hash":job["job_hash"],"status":"ready"}
 
     def validate(self, page_id=None, require_assets=False):
-        from .render import find_font, inspect_overlay
+        from .render import find_font, inspect_overlay, covered_labels
         issues=continuity_errors(self.data)
         def add(severity,code,loc,msg): issues.append({"severity":severity,"code":code,"location":loc,"message":msg})
         cw,ch=self.data["canvas"]["width"],self.data["canvas"]["height"]
@@ -389,11 +391,21 @@ class Project:
                     add("error","PANEL_POLYGON",loc,"Use a non-empty polygon without crossings or duplicate vertices")
                     continue
                 pw,ph=local_mask.size
+                zones = []
+                for zone in p.get("keep_clear", []):
+                    box = rect_px(zone["rect"], pw, ph)
+                    if not rect_valid(zone["rect"]) or box[0] >= box[2] or box[1] >= box[3]:
+                        add("error", "KEEP_CLEAR_BOUNDS", loc, f"Check keep_clear area: {zone['label']}")
+                    else:
+                        zones.append((zone["label"], box))
                 overlay_rects=[]
                 for o in p["overlays"]:
                     oloc=f"{loc}/{o['id']}"
                     if o["id"] in seen_overlays: add("error","DUPLICATE_OVERLAY",oloc,"Duplicate overlay id")
                     seen_overlays.add(o["id"])
+                    if "speaker" in o and o["speaker"] not in self.data["characters"]:
+                        add("error", "UNKNOWN_SPEAKER", oloc,
+                            f"Unknown speaker {o['speaker']!r}. Use an ID from project.characters.")
                     if not rect_valid(o["rect"]):
                         add("error","OVERLAY_BOUNDS",oloc,"Overlay rect exceeds panel or is empty");continue
                     if o.get("rotation",0) and o["kind"]!="sfx": add("error","ROTATION",oloc,"Rotation is supported only for sfx")
@@ -416,6 +428,9 @@ class Project:
                         try:
                             metrics=inspect_overlay(o,pw,ph,font,cw)
                             if not metrics["fits"]: add("error","TEXT_OVERFLOW",oloc,"Text cannot fit minimum font; enlarge rect or shorten text")
+                            elif zones:
+                                for label in covered_labels(o,pw,ph,font,cw,zones,local_mask):
+                                    add("error","ART_OCCLUDED",oloc,f"Move lettering or tail off {label}")
                         except (MangaError,OSError,ValueError) as e: add("error","TEXT_LAYOUT",oloc,str(e))
             if orders != set(range(1,len(page["panels"])+1)): add("warning","READING_ORDER",page["id"],"Reading order is not contiguous")
         return {"ok":not any(i["severity"]=="error" for i in issues),"issues":issues}

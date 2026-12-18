@@ -23,6 +23,8 @@ def production_status(project, page_id=None, query="", state=None, character=Non
             overlays = [o["id"] for o in panel["overlays"]]
             fields = [page["id"], panel["id"], art["scene"], art["shot"],
                       art.get("scene_id", ""), *art["characters"], *overlays,
+                      *panel.get("direction", {}).values(),
+                      *(o["speaker"] for o in panel["overlays"] if "speaker" in o),
                       *(o["text"] for o in panel["overlays"])]
             if needle and not any(needle in f.casefold() for f in fields):
                 continue
@@ -64,6 +66,10 @@ def _apply(page, edit):
         if "overlay_id" in edit or not isinstance(changes["art"], dict):
             raise MangaError("Set art fields as an object on a panel.")
         target["art"].update(changes.pop("art"))
+    if "direction" in changes and "overlay_id" not in edit:
+        if not isinstance(changes["direction"], dict):
+            raise MangaError("Set panel direction fields as an object.")
+        target.setdefault("direction", {}).update(changes.pop("direction"))
     target.update(changes)
 
 

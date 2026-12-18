@@ -257,6 +257,16 @@ def _shape_mask(o,pw,ph):
             a=2*math.pi*i/12
             px=cx+math.cos(a)*w*.38;py=cy+math.sin(a)*h*.38
             d.ellipse((px-w*.12,py-h*.12,px+w*.12,py+h*.12),fill=255)
+    elif o.get("contour") == "soft":
+        # Slightly fuller shoulders and a tapered base, with no random jitter.
+        points = []
+        for i in range(128):
+            a = math.tau * i / 128
+            u, v = math.cos(a), math.sin(a)
+            x = math.copysign(abs(u) ** .8, u) * (.96 - .04*v)
+            y = math.copysign(abs(v) ** .8, v)
+            points.append((round(cx + x*(w-1)/2), round(cy + y*(h-1)/2)))
+        d.polygon(points, fill=255)
     else:
         d.ellipse((x0,y0,x1,y1),fill=255)
     if "tail" in o and o["kind"] in ("speech","shout","thought"):
@@ -318,6 +328,17 @@ def _draw_overlay(balloons,letters,o,font_path,page_width,stroke):
         balloons.paste((255,255,255,255),(0,0,pw,ph),mask)
     _draw_text(letters,o,metrics)
     return metrics["font_size"]
+
+def covered_labels(o, pw, ph, font, page_width, zones, mask):
+    """Check actual border, tail and lettering after panel clipping."""
+    balloons = Image.new("RGBA", (pw, ph))
+    letters = Image.new("RGBA", (pw, ph))
+    stroke = max(1, round(page_width*.0035)//2)
+    _draw_overlay(balloons, letters, o, font, page_width, stroke)
+    coverage = ImageChops.lighter(balloons.getchannel("A"), letters.getchannel("A"))
+    clipped = ImageChops.multiply(coverage, mask)
+    return [label for label, box in zones if clipped.crop(box).getbbox()]
+
 
 def render(project,page_id=None,draft=False,layers=False,pdf=False,*,preview=False,_destination=None):
     validation=project.validate(page_id,require_assets=not draft)

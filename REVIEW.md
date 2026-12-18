@@ -6,7 +6,7 @@
 
 1. 原作をプロジェクト内の `source.md` に置く。別名の場合は初回の状態確認と記録の両方で `--source 原作の相対パス` を指定する。以後は記録済みのパスが既定となる。
 2. `manga --project work review p001` で `revision` を取得する。審査対象の原稿、原作、作画の参照設定を照合し、画面で文字の収まりや読み順を確認する。
-3. 問題があれば次の配列を `findings.json` に保存する。対象はページ、ページ/コマ、ページ/コマ/文字要素のいずれか、重大度は error または warning とする。
+3. 問題があれば次の配列を `findings.json` に保存する。対象はページ、ページ/コマ、ページ/コマ/文字要素のいずれか、既存の error と warning に加え、critical・major・minor を指定できる。
 
 ```json
 [{"target":"p001/b/s1","severity":"error","evidence":"尾が旅人を指し、門番の発話に見えない","fix":"尾の先端を画面左の門番へ移す"}]
@@ -23,6 +23,30 @@ manga --project work review p001 request_changes --expect "$REV" --reviewer edit
 manga --project work review p001 approve --expect "$REV" --reviewer editor
 manga --project work publish
 ```
+
+## 読者への影響と修正範囲
+
+初見の読者には制作意図を伏せて原稿を見せ、どの絵や文で読み違えたかを聞く。目に見える根拠と制作上の原因を分ける。下は発話者を読み違えた場合の例。
+
+```json
+[{
+  "target": "p001/b/s1",
+  "category": "speaker",
+  "severity": "major",
+  "evidence": "吹き出しの尾が門番の口を越えて旅人を指している",
+  "reader_impact": "止まれと言ったのが旅人に見える",
+  "root_cause": "作画後に口元の位置が移動した可能性がある",
+  "cause_basis": "hypothesis",
+  "proposed_fix": "尾を門番の口元の手前で止める",
+  "regeneration_required": false,
+  "status": "open"
+}]
+```
+
+- 必須項目は target・severity・evidence と、proposed_fix か従来の fix のどちらか一つ。コマと文字要素の対象には、art.scene_id の参照先と一致する場合だけ `ep1/p001/b/s1` のように話IDを前置できる。
+- category は再発箇所を探すための分類名。reader_impact に読み手への影響を書く。原因不明なら root_cause は省く。原因の仮説は cause_basis を hypothesis とし、省略時も仮説として読む。比較で裏付けられた場合だけ verified を使う。
+- regeneration_required は画像再生成の要否を示す真偽値。未判定なら省略する。指定だけで生成や課金は行われない。
+- status は open（既定）か resolved。再審査では未解決の指摘をすべて再掲し、解決済みの項目も併記できる。request_changes には少なくとも一つの未解決項目が必要。open_count は最新の審査イベントに記録した未解決件数を返す。過去のイベントは書き換えない。全件解消を目視確認してから approve を行うと、最新の指摘一覧は空になる。コードは意味的な解消を判定しない。
 
 ## 保護範囲
 

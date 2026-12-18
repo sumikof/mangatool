@@ -14,6 +14,8 @@ def _history(project, page_id):
     if (not isinstance(data, dict) or data.get("version") != 1 or
             not isinstance(data.get("events"), list) or not data["events"] or
             any(not isinstance(e, dict) or e.get("action") not in ("approve", "unlock", "request_changes")
+                or not isinstance(e.get("findings"), list)
+                or any(not isinstance(f, dict) for f in e["findings"])
                 or not {"source", "state", "reviewer", "findings"} <= e.keys() for e in data["events"])):
         raise MangaError(f"Invalid review history for {page_id}. Restore it before editing.")
     return path, data["events"]
@@ -41,20 +43,50 @@ def _state(project, page, source):
     return state
 
 
-def _check_findings(page, findings):
+_REQUIRED = {"target", "severity", "evidence"}
+_REMEDIES = {"fix", "proposed_fix"}
+_FIELDS = _REQUIRED | _REMEDIES | {
+    "category", "reader_impact", "root_cause", "cause_basis", "regeneration_required", "status",
+}
+
+
+def _check_findings(page, findings, scenes):
     pid = page["id"]
     targets = {pid}
     for panel in page["panels"]:
         key = f"{pid}/{panel['id']}"
-        targets.add(key)
-        targets.update(f"{key}/{o['id']}" for o in panel["overlays"])
+        scoped = {key, *(f"{key}/{o['id']}" for o in panel["overlays"])}
+        targets.update(scoped)
+        scene = scenes.get(panel["art"].get("scene_id"))
+        if scene:
+            targets.update(f"{scene['episode_id']}/{target}" for target in scoped)
     if not isinstance(findings, list) or not findings:
         raise MangaError("Provide a nonempty list of findings.")
-    for item in findings:
-        if (not isinstance(item, dict) or set(item) != {"target", "severity", "evidence", "fix"}
-                or not all(isinstance(v, str) and v.strip() for v in item.values())
-                or item["target"] not in targets or item["severity"] not in ("error", "warning")):
-            raise MangaError("Supply target (page[/panel[/overlay]]), severity (error or warning), evidence and fix.")
+    for index, item in enumerate(findings):
+        label = f"findings[{index}]"
+        if not isinstance(item, dict) or not _REQUIRED <= item.keys():
+            raise MangaError(f"{label}: supply target, severity, evidence and a proposed_fix.")
+        if item.keys() - _FIELDS:
+            raise MangaError(f"{label}: unknown field. See REVIEW.md.")
+        if len(_REMEDIES & item.keys()) != 1:
+            raise MangaError(f"{label}: provide exactly one of proposed_fix or fix.")
+        for field, value in item.items():
+            if field == "regeneration_required":
+                if type(value) is not bool:
+                    raise MangaError(f"{label}.{field} must be true or false.")
+            elif not isinstance(value, str) or not value.strip():
+                raise MangaError(f"{label}.{field} must be nonempty text.")
+        if item["target"] not in targets:
+            raise MangaError(f"{label}: check target against page[/panel[/overlay]] IDs.")
+        if item["severity"] not in ("error", "warning", "critical", "major", "minor"):
+            raise MangaError(f"{label}: choose critical, major, minor, error or warning for severity.")
+        if "cause_basis" in item and ("root_cause" not in item or
+                                      item["cause_basis"] not in ("hypothesis", "verified")):
+            raise MangaError(f"{label}: cause_basis requires root_cause and hypothesis or verified.")
+        if item.get("status", "open") not in ("open", "resolved"):
+            raise MangaError(f"{label}: choose open or resolved for status.")
+    if all(item.get("status") == "resolved" for item in findings):
+        raise MangaError("Request changes only for open issues. If all are resolved, review for approval.")
 
 
 @serialized_write
@@ -81,6 +113,7 @@ def review(project, page_id, action="status", expected_revision=None, findings=N
                 "source_sha256": state["source_sha256"], "locked": locked,
                 "approved": locked and current["state"] == state,
                 "remaining_rounds": MAX_ROUNDS - rounds, "last_action": current.get("action"),
+                "open_count": sum(f.get("status", "open") == "open" for f in current.get("findings", [])),
                 "findings": current.get("findings", []), "blocked": state.get("blocked")}
 
     if action == "status":
@@ -104,7 +137,7 @@ def review(project, page_id, action="status", expected_revision=None, findings=N
                 raise MangaError("Resolve validation errors before approval.", result["issues"])
             rounds = 0
         else:
-            _check_findings(page, findings)
+            _check_findings(page, findings, project.data.get("continuity", {}).get("scenes", {}))
             if rounds >= MAX_ROUNDS:
                 raise MangaError("Repair limit reached. Stop automatic retries and escalate for editorial review.")
             rounds += 1

@@ -1,6 +1,14 @@
 # MangaForge Agent — 漫画制作エージェント用ツール
 
-v0.2.0 / エージェント向けローカル漫画制作基盤
+v0.3.0 / エージェント向けローカル漫画制作基盤
+
+[『客ひとり』8頁](examples/ferry/book.pdf) ｜ [『一粒』芝居版](examples/hitotsubu/acting/book.pdf) ｜ [比較と講評](quality/PLAN.md) ｜ [引き継ぎ](HANDOFF.md)
+
+![客ひとり　右上から左へ4頁ずつ](examples/ferry/overview.png)
+
+空の別々の作業先で `python -m examples.crossing DIR` と `python -m examples.acting DIR` を実行すると、外部APIなしで校正用PDFを再構築できる。前後のコマは [flow](OPERATIONS.md)、顔や手元の保護は [keep_clear](TYPOGRAPHY.md) を参照。
+
+### 前版の検証例
 
 [改訂版『一粒』を読む](examples/hitotsubu/revised/book.pdf) ｜ [トンボ付きPDF](examples/hitotsubu/revised/print.pdf) ｜ [開発記録](DEVELOPMENT.md)
 
@@ -264,6 +272,24 @@ manga --project "$work" review p001 --source source.txt
 ### 場面間の継承
 
 continuity.scenes 内の各場面に任意で `"inherits":"前の場面ID"` を指定できる。別の話でも人物ごとに状態の各項目を引き継ぐ。現場面の明示値を優先し、持ち物を全て外す場合は props に空配列を指定する。場所と時刻は毎回指定する。未定義の親と循環は検証エラーになる。回想や並行場面をファイル順から推測しない。
+
+### コマの演出と画面外の発話
+
+例えば、旅人の声に門番の手だけが反応する場面では、門番だけを `art.characters` に入れる。次は初期サンプルのコマ b への差分例。画角と構図も合わせて変更する。
+
+```json
+[
+  {"panel_id":"b","set":{
+    "art":{"scene":"門番が旅人の声に気づく。","shot":"戸の閂と手の接写","composition":"左下に手。右上は白く空ける。"},
+    "direction":{"purpose":"門番の迷いを一拍置いて見せる","density":"sparse","acting":"閂に伸ばした指先が触れる寸前で止まる","omit":"木目と顔"}
+  }},
+  {"panel_id":"b","overlay_id":"s1","set":{"speaker":"traveler","text":"通してくれ。","tail":[0.99,0.35]}}
+]
+```
+
+コマの `direction` は任意。描写密度は `sparse`（輪郭と余白中心）、`balanced`（主役に絞る）、`dense`（焦点付近の質感まで描く）から選ぶ。視線は `eyeline`、仕草は `acting`、省略する要素は `omit`。これらは作画指示に加わり、対象コマの生成条件が変わる。編集メモ `purpose` は作画に送らない。コマの `direction` は差分更新で指定した項目だけを変更する。写植の `direction` は従来どおり縦横の指定。
+
+`speech`、`shout`、`thought` の `speaker` は作品の人物ID。画面外からの声も指定できる。話者、本文、編集メモのみを直しても絵は再利用する。尾の位置は自動追従しないので、プレビューで誰のセリフに見えるか確認する。
 
 ### 効果とレイヤー
 

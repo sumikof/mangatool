@@ -1,5 +1,22 @@
 """Resolve the visual subset of the production bible used by one panel."""
 
+_DENSITY = {
+    "sparse": "Use clear silhouettes, broad negative space and only essential marks. Omit incidental textures.",
+    "balanced": "Detail the subject selectively. Simplify secondary forms and distant textures.",
+    "dense": "Develop setting and material detail around the focal point. Retain quiet shapes for contrast.",
+}
+
+
+def direction_prompt(direction):
+    """Only visible instructions, in fixed order. Keep editorial purpose private."""
+    lines = []
+    if "density" in direction:
+        lines.append("DETAIL: " + _DENSITY[direction["density"]])
+    for key in ("eyeline", "acting", "omit"):
+        if key in direction:
+            lines.append(f"{key.upper()}: {direction[key]}")
+    return "\n".join(lines)
+
 
 def scene_states(story, sid):
     """Explicit ancestry only. Never infer a predecessor from page/file order."""

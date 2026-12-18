@@ -25,6 +25,10 @@ def main(argv=None):
     p.add_argument("--query", default="")
     p.add_argument("--character", help="Exact character ID in the depicted cast")
     p.add_argument("--state", choices=STATES)
+    p = sub.add_parser("flow", help="Inspect panel sequence, dialogue and art density")
+    p.add_argument("--page", help="Page ID (default: all pages)")
+    p.add_argument("--panel", help="Focus on this panel and adjacent beats. Requires --page.")
+    p.add_argument("--sheet", action="store_true", help="Save a right-to-left draft contact sheet in preview/")
     p = sub.add_parser("patch-page", help="Apply a JSON array of edits to one page")
     p.add_argument("page")
     p.add_argument("file", help="JSON array of {panel_id, optional overlay_id, set: {...}}")
@@ -46,7 +50,7 @@ def main(argv=None):
     p.add_argument("--expect", help="Use revision from review status for all changes")
     p.add_argument("--reviewer", help="Reviewer name, required for changes")
     p.add_argument("--source", help="Original manuscript path relative to project root")
-    p.add_argument("--findings", help="JSON array of {target, severity, evidence, fix}")
+    p.add_argument("--findings", help="JSON array of {target, severity, evidence, fix or proposed_fix}. See REVIEW.md for optional fields.")
     p = sub.add_parser("publish", help="Export reviewed pages for print")
     p.add_argument("--bleed-mm", type=float, default=3, help="Bleed in mm (default 3)")
     p.add_argument("--marks-mm", type=float, default=5, help="Crop mark area in mm (default 5)")
@@ -62,6 +66,9 @@ def main(argv=None):
         else:
             p=Project(a.project)
             if a.command=="show": result=p.snapshot(a.page)
+            elif a.command == "flow":
+                from .flow import editorial_flow
+                result = editorial_flow(p, a.page, a.panel, a.sheet)
             elif a.command == "status":
                 result = production_status(p, a.page, a.query, a.state, a.character)
             elif a.command == "patch-page":

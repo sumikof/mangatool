@@ -44,12 +44,18 @@ def serve(root: Path):
         return Project(root).snapshot(page_id)
     @mcp.tool()
     def production_status(page_id: str | None = None, query: str = "", state: str | None = None, character: str | None = None) -> dict:
-        """Find panel/overlay IDs and page revisions by substring of ID, scene, character ID, shot or dialogue. Filter by ready, missing, stale, modified, untracked or blocked. Use character for exact cast ID. Counts cover matches only."""
+        """Find panel/overlay IDs and page revisions by substring of ID, scene, character ID, direction, speaker, shot or dialogue. Filter by ready, missing, stale, modified, untracked or blocked. Use character for exact cast ID. Counts cover matches only."""
         return operations.production_status(Project(root), page_id, query, state, character)
     @mcp.tool()
     @_structured_errors
+    def editorial_flow(page_id: str | None = None, panel_id: str | None = None, sheet: bool = False) -> dict:
+        """Inspect reading order, dialogue and ready-art ink/edge fractions. Set panel_id with page_id for adjacent beats, even across pages. Totals cover matches only. sheet saves a draft contact sheet (right to left) in preview/."""
+        from .flow import editorial_flow as inspect
+        return inspect(Project(root), page_id, panel_id, sheet)
+    @mcp.tool()
+    @_structured_errors
     def patch_page(page_id: str, edits: list[dict], expected_revision: str, dry_run: bool = False) -> dict:
-        """Update one page with its current revision. Example edits [{"panel_id":"b","overlay_id":"s1","set":{"text":"待て。"}},{"panel_id":"a","set":{"art":{"shot":"Wide"}}}]. Art fields merge. Arrays replace. Dry run returns proposed revision and art_changed IDs without writing. Apply with original revision."""
+        """Update one page with its current revision. Example edits [{"panel_id":"b","overlay_id":"s1","set":{"text":"待て。"}},{"panel_id":"a","set":{"art":{"shot":"Wide"}}}]. Panel art and direction fields merge. Arrays replace. Dry run returns proposed revision and art_changed IDs without writing. Apply with original revision."""
         return operations.patch_page(Project(root), page_id, edits, expected_revision, dry_run)
     @mcp.tool()
     def put_page(page: dict, expected_revision: str | None=None) -> dict:
@@ -82,7 +88,7 @@ def serve(root: Path):
     def review_page(page_id: str, action: Literal["status", "request_changes", "approve", "unlock"] = "status",
                     expected_revision: str | None = None, findings: list[dict] | None = None,
                     source: str | None = None, reviewer: str | None = None) -> dict:
-        """Read review status before making changes. Supply its revision as expected_revision and a reviewer name for all changes. Source is a project-relative manuscript path. After inspecting the page and manuscript, request_changes with findings [{target:"p001/a",severity:"error" or "warning",evidence:"...",fix:"..."}] or approve. Only unlock with explicit permission."""
+        """Read review status before making changes. Supply its revision as expected_revision and a reviewer name for all changes. Source is a project-relative manuscript path. After inspecting the page and manuscript, request_changes with findings [{target:"p001/a",severity:"major",evidence:"...",proposed_fix:"..."}] or approve. Severity accepts critical/major/minor or error/warning. Use fix or proposed_fix. Optional category, reader_impact, root_cause, cause_basis (hypothesis/verified), regeneration_required (bool), status (open/resolved). Only unlock with explicit permission."""
         from .review import review
         return review(Project(root), page_id, action, expected_revision=expected_revision,
                       findings=findings, source=source, reviewer=reviewer)

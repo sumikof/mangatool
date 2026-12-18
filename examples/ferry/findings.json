@@ -1,0 +1,30 @@
+[
+  {
+    "target":"e1/p003/c08/voice", "category":"lettering", "severity":"major",
+    "evidence":"初稿の『乗んな。』が源六の頭部を覆った。",
+    "reader_impact":"誰の声かを追えず、二人の距離も読み取りづらい。",
+    "root_cause":"吹き出しの矩形が父の頭部と重なる。", "cause_basis":"verified",
+    "proposed_fix":"左上の空へ移動し、顔にkeep_clearを置く。", "regeneration_required":false, "status":"resolved"
+  },
+  {
+    "target":"e1/p005/c14", "category":"blocking", "severity":"major",
+    "evidence":"初稿では父娘の左右が入れ替わり、娘の手は膝にある。",
+    "reader_impact":"『腰を落とせ』が何についての指示か分かりにくい。",
+    "root_cause":"生成指示では父の表情が優先され、娘が櫓を握っている指定が抜けた。", "cause_basis":"hypothesis",
+    "proposed_fix":"父を左で指さす姿にし、右に立った娘が櫓を持つ。", "regeneration_required":true, "status":"resolved"
+  },
+  {
+    "target":"e1/p007/c18", "category":"geography", "severity":"major",
+    "evidence":"初稿の着岸地点に出発時と似た籠と杭がある。",
+    "reader_impact":"旋回して同じ岸に戻ったように見える。",
+    "root_cause":"対岸の固有物を定めず、出発地の素材を参照した。", "cause_basis":"hypothesis",
+    "proposed_fix":"対岸を石段と石灯籠で識別し係留時にも描く。", "regeneration_required":true, "status":"resolved"
+  },
+  {
+    "target":"e1/p004/c10", "category":"action", "severity":"major",
+    "evidence":"第二稿は櫓の傾きが上段と逆で、指が掛かったまま。",
+    "reader_impact":"父の手が離れた瞬間を追えない。",
+    "root_cause":"前のコマから引き継ぐ櫓の方向と離す時点が曖昧だった。", "cause_basis":"hypothesis",
+    "proposed_fix":"右下がりの柄から指が離れる絵を使う。", "regeneration_required":true, "status":"resolved"
+  }
+]
