@@ -1,7 +1,10 @@
 # MangaForge Agent — 漫画制作エージェント用ツール
 
-v0.3.0 / エージェント向けローカル漫画制作基盤
+v0.4.0 / エージェント向けローカル漫画制作基盤
 
+[『客ひとり』再校と比較](examples/ferry/study/) ｜ [『一粒』願い書版と比較](examples/hitotsubu/petition/) ｜ [制作方針](VISION.md) ｜ [再開地点](HANDOFF.md)
+
+### v0.3.0 の比較用原稿
 [『客ひとり』8頁](examples/ferry/book.pdf) ｜ [『一粒』芝居版](examples/hitotsubu/acting/book.pdf) ｜ [比較と講評](quality/PLAN.md) ｜ [引き継ぎ](HANDOFF.md)
 
 ![客ひとり　右上から左へ4頁ずつ](examples/ferry/overview.png)

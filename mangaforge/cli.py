@@ -41,7 +41,7 @@ def main(argv=None):
     p=sub.add_parser("validate");p.add_argument("--page");p.add_argument("--require-assets",action="store_true")
     p=sub.add_parser("render");p.add_argument("--page");p.add_argument("--draft",action="store_true");p.add_argument("--layers",action="store_true");p.add_argument("--pdf",action="store_true")
     p = sub.add_parser("generation", help="Manage artwork candidates and budgeted generation",
-                       description="Submit one request with action list, register, generate or promote. See OPERATIONS.md.")
+                       description="Submit one request with action list, register, compare, generate or promote. See GENERATION.md.")
     p.add_argument("file", help="JSON object, e.g. {\"action\":\"list\"}")
     p = sub.add_parser("review", help="Inspect or record a visual review of a page")
     p.add_argument("page")

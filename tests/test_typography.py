@@ -63,3 +63,30 @@ class TypographyTest(unittest.TestCase):
     def test_long_reading_overflow(self):
         self.overlay["annotations"][0]["reading"] = "え" * 60
         self.assertFalse(self.metrics()["fits"])
+
+
+class FixedBreaksTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        init_project(root, "一文")
+        self.font = find_font(Project(root))
+
+    def test_single_phrase(self):
+        o = dict(kind="speech", text="一文。", rect=[0,0,1,1], font_scale=1.28)
+        auto = inspect_overlay(o,110,91,self.font,740)
+        fixed = inspect_overlay(dict(o,wrap=False),110,91,self.font,740)
+        self.assertEqual(len(auto["layout"][0]),2)
+        self.assertEqual(fixed["layout"][0],["一文。"])
+        self.assertLess(fixed["font_size"],auto["font_size"])
+
+    def test_overflow_and_explicit_break(self):
+        for direction in ("vertical","horizontal"):
+            for options in ({}, {"letter_spacing":.05}):
+                with self.subTest(direction=direction,options=options):
+                    o = dict(kind="speech",text="一文一文",rect=[0,0,1,1],
+                             direction=direction,wrap=False,min_font_scale=1,**options)
+                    self.assertFalse(inspect_overlay(o,100,100,self.font,1000)["fits"])
+                    o["text"]="一文\n一文"
+                    self.assertTrue(inspect_overlay(o,100,100,self.font,1000)["fits"])

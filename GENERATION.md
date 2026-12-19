@@ -16,6 +16,18 @@ CLI は `manga --project WORK generation request.json`、MCP は `generation(req
 {"action":"list"}
 ```
 
+## 採用前のページ比較
+
+```json
+{"action":"compare","candidate_id":"CANDIDATE_ID"}
+```
+
+返却値の `path` はプロジェクト内の `preview/compare-….png`。左に現行、右に対象コマだけを差し替えた案を、同じ原寸・トリミング・写植で並べる。右綴じの見開きとは異なる比較順。『客ひとり』では p004/c10 の手の開き具合を、前後の櫓と娘の反応を含めて比較する。
+
+承認中でも比較できる。原稿や作画履歴の変更・候補採用・課金通信は行わない。作画条件が古い候補や破損したファイルは拒否する。未登録箇所は下書き表示。対象の現行状態は `current_status` と `current_sha256` で確認する。`issues` は現行、`candidate_issues` は仮合成案の機械検証結果。採用前に拡大警告の有無も比べる。採用後は改めて素材を含めた検証と審査を行う。
+
+## 採用
+
 採用は明示操作。古いジョブや改変された候補は拒否する。既存画像の差し替えには
 `replace_sha256` に現在の画像の SHA-256 が必要。採用履歴と現行画像は区別し、
 現行状態は jobs --all で確認する。

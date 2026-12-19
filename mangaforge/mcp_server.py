@@ -80,7 +80,7 @@ def serve(root: Path):
     @mcp.tool()
     @_structured_errors
     def generation(request: dict) -> dict:
-        """Manage artwork candidates. Send {"action":"list"} to inspect. For action register include page_id, panel_id, expected_hash from list_art_jobs, and project-relative source. For promote include candidate_id and current replace_sha256 if replacing artwork. For generate include targets [{page_id,panel_id,expected_hash}], budget_cents and unit_cents. Preview costs with dry_run=true. Optional workers, retries, variant."""
+        """Manage artwork candidates. Send {"action":"list"} to inspect. For action register include page_id, panel_id, expected_hash from list_art_jobs, and project-relative source. For compare include candidate_id to get a draft PNG path (left current, right candidate, no promotion). For promote include candidate_id and current replace_sha256 if replacing artwork. For generate include targets [{page_id,panel_id,expected_hash}], budget_cents and unit_cents. Preview costs with dry_run=true. Optional workers, retries, variant."""
         from .generation import generation as run
         return run(Project(root), request)
     @mcp.tool()

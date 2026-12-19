@@ -1,5 +1,5 @@
-# 次に読むもの
+# 再開地点 v0.4.0
 
-- まず [今回の評価と未解決点](quality/PLAN.md)。右綴じで [客ひとり](examples/ferry/book.pdf) と [一粒](examples/hitotsubu/acting/book.pdf) を先に読むと先入観が少ない。
-- 初稿や承認履歴を上書きしない。制作再開は空の作業先で `python -m examples.crossing DIR` または `python -m examples.acting DIR`。以後は `manga --project DIR flow --sheet` と `manga --project DIR flow --page p004 --panel c10`（客ひとり）で確認。審査時は --source source.txt を指定する。
-- 次は『客ひとり』P4の右手の脱力。画角、尾、台詞を固定して手だけの比較を行う。校正PDFの記録に商業入稿の承認は含まれない。実課金は既定で無効。
+初見の担当には [客ひとり](examples/ferry/study/book.pdf) と [一粒](examples/hitotsubu/petition/book.pdf) だけを渡す。右上から左へ読む。読後に [編集](quality/reading4.md)・[作監](quality/ink4.md)・[開発記録](DEVELOPMENT.md) を照合。いずれも校正段階。
+
+次は『客ひとり』P7 c17。父が失神したように見えるか、P6からP8まで通して確認する。空の DIR に python -m examples.release DIR で再構築し、manga --project DIR flow --page p007 --panel c17 で前後を確認。まず目と口を残すトリミングだけを試す。台詞を足さず父の意識と最後の一言がつながるか初見比較し、不十分なら目元の芝居を再作画。旧版・承認履歴は保持する。次点はP5→6の櫂と進行方向。

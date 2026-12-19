@@ -342,7 +342,13 @@ class Project:
         atomic_json(target.with_suffix(".json"),{"job_hash":job["job_hash"],"asset_sha256":file_digest(target),"width":img.width,"height":img.height})
         return {"page_id":page_id,"panel_id":panel_id,"asset_path":job["asset_path"],"job_hash":job["job_hash"],"status":"ready"}
 
-    def validate(self, page_id=None, require_assets=False):
+    def _proof_job(self, page, panel, candidate):
+        job = self.job(page, panel)
+        if candidate and (page["id"], panel["id"]) == (candidate["page_id"], candidate["panel_id"]):
+            return dict(job, asset_path=candidate["path"], status="candidate")
+        return job
+
+    def validate(self, page_id=None, require_assets=False, *, _candidate=None):
         from .render import find_font, inspect_overlay, covered_labels
         issues=continuity_errors(self.data)
         def add(severity,code,loc,msg): issues.append({"severity":severity,"code":code,"location":loc,"message":msg})
@@ -376,8 +382,8 @@ class Project:
                 for region in p["art"].get("reserved_regions",[]):
                     if not rect_valid(region["rect"]): add("error","ART_REGION",loc,"Reserved art region exceeds panel or is empty")
                 try:
-                    j=self.job(page,p)
-                    if j["status"]!="ready": add("error" if require_assets else "warning","ASSET_"+j["status"].upper(),loc,"Artwork "+j["status"])
+                    j=self._proof_job(page,p,_candidate)
+                    if j["status"] not in ("ready", "candidate"): add("error" if require_assets else "warning","ASSET_"+j["status"].upper(),loc,"Artwork "+j["status"])
                     else:
                         with Image.open(safe_path(self.root,j["asset_path"])) as source:
                             if source.width < pw or source.height < ph:

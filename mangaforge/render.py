@@ -51,7 +51,7 @@ def _break_units(paragraph):
     if paragraph:
         yield paragraph[start:]
 
-def _layout(text, font, vertical, w, h):
+def _layout(text, font, vertical, w, h, *, wrap=True):
     direction="ttb" if vertical else "ltr"
     def bounds(s):
         if not s:
@@ -65,7 +65,7 @@ def _layout(text, font, vertical, w, h):
     for para in text.split("\n"):
         current=""
         for unit in _break_units(para):
-            if current and length(current + unit) > limit:
+            if wrap and current and length(current + unit) > limit:
                 lines.append(current)
                 current = ""
             # Oversized units stay whole. inspect_overlay will reduce the font
@@ -135,7 +135,7 @@ def _grid_layout(paragraphs, o, font, vertical, w, h):
                 span = max(span, len(_cells(item.get("reading", ""))) * ruby_em)
                 run.append((item, span))
             length = sum(span for _, span in run) + (len(run) - 1) * tracking
-            if row and used + tracking + length > limit:
+            if o.get("wrap", True) and row and used + tracking + length > limit:
                 rows.append((row, used))
                 row, used = [], 0
             used += length + (tracking if row else 0)
@@ -229,12 +229,49 @@ def inspect_overlay(o,pw,ph,font_path,page_width):
                 return {"fits": True, "font_size": size, "box": [x0,y0,x1,y1],
                         "grid": plan, "font": font}
             continue
-        layout=_layout(o["text"],font,vertical,iw,ih)
+        layout=_layout(o["text"],font,vertical,iw,ih,wrap=o.get("wrap", True))
         if layout[4]<=iw and layout[5]<=ih:
             fit=(font,layout);break
     if not fit: return {"fits":False,"font_size":None,"box":[x0,y0,x1,y1]}
     font,layout=fit
     return {"fits":True,"font_size":font.size,"box":[x0,y0,x1,y1],"layout":layout,"font":font}
+
+def _curved_tail(mask, cx, cy, tx, ty, short_side, bend):
+    """Join a tapered quadratic ribbon to the actual oval or soft contour."""
+    dx, dy = tx - cx, ty - cy
+    length = math.hypot(dx, dy)
+    if length < 1:
+        return
+    ux, uy = dx / length, dy / length
+    # Both supported bodies are convex. Follow the ray from the centre to
+    # the last filled pixel, so a tall balloon bends only its exposed tail.
+    inside, outside = 0., length
+    while outside - inside > .5:
+        mid = (inside + outside) / 2
+        x = min(mask.width - 1, round(cx + ux * mid))
+        y = min(mask.height - 1, round(cy + uy * mid))
+        if mask.getpixel((x, y)):
+            inside = mid
+        else:
+            outside = mid
+
+    exposed = length - inside
+    if exposed < 1:
+        return
+    half = min(short_side * .105, exposed * .34)
+    span = exposed + min(inside, half * .6)
+    points = []
+    # Sample both edges in opposite directions. Their offset vanishes at
+    # the specified tip, and they share the same centreline at every step.
+    for side, steps in ((1, range(65)), (-1, range(63, -1, -1))):
+        for i in steps:
+            t = i / 64
+            back = (1 - t) * span
+            lateral = (1 - t) * (2 * bend * exposed * t + side * half * (1 - .4*t))
+            points.append((round(tx - back*ux - lateral*uy),
+                           round(ty - back*uy + lateral*ux)))
+    ImageDraw.Draw(mask).polygon(points, fill=255)
+
 
 def _shape_mask(o,pw,ph):
     x0,y0,x1,y1=rect_px(o["rect"],pw,ph)
@@ -278,6 +315,8 @@ def _shape_mask(o,pw,ph):
                 px,py=cx+t*dx,cy+t*dy
                 rr=max(2,min(w,h)*r)
                 d.ellipse((px-rr,py-rr,px+rr,py+rr),fill=255)
+        elif o.get("tail_curve"):
+            _curved_tail(mask, cx, cy, tx, ty, min(w,h), o["tail_curve"])
         else:
             # The triangle overlaps the main fill to remove its joining stroke.
             ux,uy=dx/norm,dy/norm
@@ -340,8 +379,11 @@ def covered_labels(o, pw, ph, font, page_width, zones, mask):
     return [label for label, box in zones if clipped.crop(box).getbbox()]
 
 
-def render(project,page_id=None,draft=False,layers=False,pdf=False,*,preview=False,_destination=None):
-    validation=project.validate(page_id,require_assets=not draft)
+def render(project,page_id=None,draft=False,layers=False,pdf=False,*,preview=False,_destination=None,
+           _candidate=None):
+    if _candidate is not None and (not draft or not _destination or page_id != _candidate["page_id"]):
+        raise MangaError("Candidate rendering requires an isolated page draft")
+    validation=project.validate(page_id,require_assets=not draft,_candidate=_candidate)
     if not validation["ok"]: raise MangaError("Validation failed",validation["issues"])
     canvas=project.data["canvas"]
     cw,ch=canvas["width"],canvas["height"]
@@ -362,7 +404,7 @@ def render(project,page_id=None,draft=False,layers=False,pdf=False,*,preview=Fal
             box,mask,poly=panel_mask(p,cw,ch)
             pw,ph=mask.size
             x0,y0,_,_=box
-            job=project.job(page,p)
+            job=project._proof_job(page,p,_candidate)
             asset=safe_path(project.root,job["asset_path"])
             if asset.exists():
                 try:

@@ -6,13 +6,15 @@ from http.client import HTTPSConnection
 from io import BytesIO
 import json
 import os
+from pathlib import Path
 import secrets
+from tempfile import TemporaryDirectory
 import time
 from typing import Protocol
 
 from PIL import Image
 
-from .core import MangaError, atomic_json, digest, file_digest, json_read, safe_path
+from .core import MangaError, atomic_json, digest, file_digest, json_read, safe_path, serialized_write
 
 
 class ImageProvider(Protocol):
@@ -119,6 +121,40 @@ def _verified(project, record):
     if file_digest(path) != record["sha256"]:
         raise MangaError("Candidate changed. Restore it or register a new image.")
     return path
+
+
+@serialized_write
+def _compare(project, item):
+    """Keep the page stable across both renders, even during a concurrent edit."""
+    from .render import render
+
+    job = _job(project, dict(item, expected_hash=item["job_hash"]))
+    _verified(project, item)
+    folder = safe_path(project.root, "preview")
+    folder.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=folder) as temp:
+        staging = Path(temp)
+        destination = staging.relative_to(project.root).as_posix()
+        page_id = job["page_id"]
+        current = render(project, page_id, draft=True, _destination=destination)
+        canvas = project.data["canvas"]
+        w, h = canvas["width"], canvas["height"]
+        gap = 12
+        pair = Image.new("RGB", (2*w + gap, h), "#333333")
+        with Image.open(staging / f"{page_id}.png") as page:
+            pair.paste(page)
+        candidate = render(project, page_id, draft=True, _destination=destination, _candidate=item)
+        _verified(project, item)
+        with Image.open(staging / f"{page_id}.png") as page:
+            pair.paste(page, (w + gap, 0))
+        proof = staging / "proof.png"
+        pair.save(proof)
+        pair.close()
+        name = f"compare-{file_digest(proof)[:20]}.png"
+        proof.replace(folder / name)
+    return {"path": "preview/" + name, "page_id": page_id, "panel_id": job["panel_id"],
+            "candidate_id": item["candidate_id"], "current_status": job["status"],
+            "current_sha256": job["asset_sha256"], "issues": current["issues"], "candidate_issues": candidate["issues"]}
 
 
 def _worker(provider, job, references, retries):
@@ -243,7 +279,7 @@ def _batch(project, req, ledger, path, provider: ImageProvider):
 
 
 def generation(project, request: dict) -> dict:
-    """Register, list, generate or explicitly promote candidate artwork."""
+    """Register, list, compare, generate or explicitly promote candidate artwork."""
     if not isinstance(request, dict):
         raise MangaError("Supply a generation request object")
     path = safe_path(project.root, "generation.json")
@@ -261,6 +297,7 @@ def generation(project, request: dict) -> dict:
             raise MangaError("Unsupported generation ledger")
         action = request.get("action")
         fields = {"register": {"action", "page_id", "panel_id", "expected_hash", "source"},
+                  "compare": {"action", "candidate_id"},
                   "promote": {"action", "candidate_id", "replace_sha256"}, "list": {"action"}}
         if not isinstance(action, str) or (action in fields and request.keys() - fields[action]):
             raise MangaError("Unexpected generation fields. Only generate supports dry_run.")
@@ -275,16 +312,18 @@ def generation(project, request: dict) -> dict:
                 raise MangaError("Supply a project-relative PNG source")
             result = _save_candidate(project, ledger, job, {"model": "external"},
                                      safe_path(project.root, source).read_bytes())
-        elif action == "promote":
+        elif action in ("compare", "promote"):
             cid = request.get("candidate_id")
             if not isinstance(cid, str) or cid not in ledger["candidates"]:
                 raise MangaError("Unknown candidate_id. List candidates first.")
             item = ledger["candidates"][cid]
+            if action == "compare":
+                return _compare(project, item)
             result = project.attach(item["page_id"], item["panel_id"], _verified(project, item),
                                     item["job_hash"], request.get("replace_sha256"))
             ledger["history"].append({"promoted": cid, **result})
         else:
-            raise MangaError("Choose list, register, generate or promote")
+            raise MangaError("Choose list, register, compare, generate or promote")
         atomic_json(path, ledger)
         return result
     finally:

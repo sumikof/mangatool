@@ -21,7 +21,11 @@
     },
     "overlay":{
       "type":"object","additionalProperties":false,"required":["id","kind","rect","text"],
-      "dependentSchemas":{"contour":{"properties":{"kind":{"const":"speech"}}},"speaker":{"properties":{"kind":{"enum":["speech","thought","shout"]}}}},
+      "dependentSchemas":{
+        "contour":{"properties":{"kind":{"const":"speech"}}},
+        "speaker":{"properties":{"kind":{"enum":["speech","thought","shout"]}}},
+        "tail_curve":{"required":["tail"],"properties":{"kind":{"const":"speech"}}}
+      },
       "properties":{
         "id":{"$ref":"#/$defs/id"},
         "speaker":{"$ref":"#/$defs/id","description":"Project character ID; an off-screen speaker need not appear in art.characters."},
@@ -30,6 +34,7 @@
         "text":{"type":"string","minLength":1},
         "contour":{"enum":["oval","soft"]},
         "tail":{"$ref":"#/$defs/point"},
+        "tail_curve":{"type":"number","minimum":-0.5,"maximum":0.5,"description":"Signed bend in the speech tail. Positive is clockwise from center to tip, zero is the original straight tail."},
         "direction":{"enum":["vertical","horizontal"]},
         "letter_spacing":{"type":"number","minimum":0,"maximum":1},
         "line_spacing":{"type":"number","minimum":0,"maximum":2},
@@ -45,6 +50,7 @@
           "then":{"required":["reading"]},
           "else":{"not":{"required":["reading"]},"properties":{"base":{"pattern":"^[a-zA-Z0-9!?]{1,4}$"}}}
         }},
+        "wrap":{"type":"boolean","description":"False preserves only explicit line breaks; shrink to fit or reject."},
         "font_scale":{"type":"number","minimum":0.45,"maximum":2},
         "min_font_scale":{"type":"number","minimum":0.35,"maximum":2},
         "rotation":{"type":"number","minimum":-45,"maximum":45}

@@ -1,6 +1,6 @@
 # MangaForgeを使うエージェントへの指示
 
-継続開発は [HANDOFF.md](HANDOFF.md) を起点にする。演出意図は direction.purpose、絵の条件は direction.density 等、発話者は overlay.speaker。顔や手元は合成座標で keep_clear に指定し、トリミング変更時に再確認する。
+制作方針は [VISION.md](VISION.md)。継続開発は [HANDOFF.md](HANDOFF.md) を起点にする。演出意図は direction.purpose、絵の条件は direction.density 等、発話者は overlay.speaker。顔や手元は合成座標で keep_clear に指定し、トリミング変更時に再確認する。
 
 - 原作、脚本、キャラクター設定画を読み、演出設計と品質判断に集中する。
 - AI画像生成はコマの絵だけ。画面にコマ枠、セリフ、吹き出し、擬音、透かしを含めない。
